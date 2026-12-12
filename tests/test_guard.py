@@ -241,3 +241,29 @@ def test_test_files_changes_are_not_behaviour_changes(demo):
     rep = run(demo)
     assert not rep["findings"] and not rep["blind_spots"]
     assert rep["tests"]["selected"] and all(t.startswith("tests/test_pricing.py") for t in rep["tests"]["selected"])
+
+
+def test_rename_that_breaks_imports_is_caught_by_rerunning_its_tests(demo):
+    demo.git("mv", USERS, "app/users/members.py")
+    rep = run(demo)
+    assert not by_cat(rep, "violation") and not by_cat(rep, "removed")
+    assert rep["tests"]["selected"] and "test_failure" in cats(rep) and rep["verdict"] == "fail"
+
+
+def test_javascript_repo_end_to_end(tmp_path):
+    src = ("const MAX_UPLOAD_MB = 25;\n"
+           "router.post('/files', requireRole('editor'), (req, res) => {\n"
+           "  if (req.file.size > MAX_UPLOAD_MB * 1e6) { return res.status(413).end() }\n"
+           "  res.json({ ok: true })\n});\n")
+    r = make_repo(tmp_path / "js", {"src/routes/files.js": src,
+                                    "src/routes/files.test.js": "test('upload', () => request(app).post('/files'))\n"})
+    r.init_spec()
+    r.commit()
+    r.git("checkout", "-qb", "pr")
+    r.replace("src/routes/files.js", "requireRole('editor')", "requireRole('viewer')")
+    r.replace("src/routes/files.js", "  res.json", "  // log\n  res.json")
+    rep = run(r)
+    (v,) = by_cat(rep, "violation")
+    assert v["kind"] == "permission" and "viewer" in v["observed"] and v["feature"] == "file"
+    assert rep["tests"]["selected"] == ["src/routes/files.test.js::upload"]
+    assert rep["tests"]["results"] == {"src/routes/files.test.js::upload": "not_run"}
