@@ -1,0 +1,328 @@
+"""specguard command line."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+
+from . import gitutil, spec as specmod
+from .config import SPEC_FILE, load_config, write_default_config
+from .graph import build_index
+from .version import __version__
+
+WORKFLOW = """name: SpecGuard
+on:
+  pull_request:
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  specguard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install specguard   # or: pip install git+<your fork>
+      - run: pip install -r requirements.txt || true
+      - name: Check approved behaviour
+        env:
+          SPECGUARD_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: specguard check --base origin/${{ github.base_ref }} --out specguard.md
+      - name: Comment on PR
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --edit-last --body-file specguard.md || gh pr comment ${{ github.event.pull_request.number }} --body-file specguard.md
+"""
+
+
+def _reviewer(args, repo) -> str:
+    who = getattr(args, "reviewer", None) or os.environ.get("SPECGUARD_REVIEWER") or gitutil.config_value(repo, "user.name")
+    if not who:
+        sys.exit("specguard: pass --reviewer NAME (or set git user.name) so approvals are attributable")
+    return who
+
+
+def _commit(repo):
+    return gitutil.head_sha(repo) if gitutil.is_repo(repo) else ""
+
+
+def cmd_init(a):
+    repo = a.repo
+    write_default_config(repo)
+    cfg = load_config(repo)
+    idx = build_index(repo, cfg)
+    sp = specmod.load(repo)
+    ch = specmod.merge_scan(sp, idx, _commit(repo))
+    specmod.save(repo, sp)
+    wf = os.path.join(repo, ".github", "workflows", "specguard.yml")
+    if a.workflow and not os.path.exists(wf):
+        os.makedirs(os.path.dirname(wf), exist_ok=True)
+        with open(wf, "w") as f:
+            f.write(WORKFLOW)
+    feats = idx.features()
+    print(f"Scanned {len({s.file for s in idx.symbols.values()})} files · {len(idx.symbols)} symbols · "
+          f"{len(idx.routes)} routes · {len(idx.tests)} tests · {len(feats)} features")
+    print(f"Proposed {ch['new']} rules → {SPEC_FILE}")
+    for path, msg in idx.errors[:10]:
+        print(f"  skipped {path}: {msg}")
+    print("\nNext: `specguard review` (browser) or `specguard approve --feature <name>`; then commit .specguard/")
+    print("Tip: protect .specguard/ with CODEOWNERS so only spec owners can approve behaviour.")
+
+
+def cmd_scan(a):
+    cfg = load_config(a.repo)
+    idx = build_index(a.repo, cfg)
+    sp = specmod.load(a.repo)
+    ch = specmod.merge_scan(sp, idx, _commit(a.repo))
+    if a.llm:
+        from .llm import ClaudeClient, LLMUnavailable, enrich_rules
+        try:
+            client = ClaudeClient(cfg["llm_model"])
+            ids = [r for r, e in sp["rules"].items() if e["status"] == "proposed" and not e.get("description")]
+            for rid, text in enrich_rules(client, sp, ids).items():
+                sp["rules"][rid]["description"] = text
+        except LLMUnavailable as e:
+            print(f"Claude unavailable, kept extracted wording: {e}", file=sys.stderr)
+    specmod.save(a.repo, sp)
+    print(json.dumps(ch))
+    if ch["drifted"] or ch["missing"]:
+        print(f"{ch['drifted'] + ch['missing']} approved rule(s) need review: specguard status --status needs_review")
+
+
+def cmd_status(a):
+    sp = specmod.load(a.repo)
+    st = specmod.stats(sp)
+    if a.json:
+        print(json.dumps(st, indent=2))
+        return
+    print(f"{st['total']} rules, {st['review_progress']}% reviewed: " +
+          ", ".join(f"{k} {v}" for k, v in sorted(st["by_status"].items())))
+    for f, v in sorted(st["by_feature"].items()):
+        flag = f"  ⚠ {v['needs_review']} need review" if v["needs_review"] else ""
+        print(f"  {f:24} {v['approved']:>4}/{v['total']:<4} approved{flag}")
+    if a.status:
+        for rid in specmod.select(sp, status=a.status):
+            e = sp["rules"][rid]
+            print(f"  {rid}  [{e['feature']}] {e.get('expected') or e['observed']}\n      now: {e['observed']}  ({e['file']}:{e['line']})")
+
+
+def _select(a, sp):
+    if not (a.rule or a.feature or a.file or a.all):
+        sys.exit("specguard: choose rules with --rule, --feature, --file or --all")
+    ids = []
+    for rid in (a.rule or [None]):
+        ids += specmod.select(sp, rule=rid, feature=a.feature, file=a.file, status=a.status)
+    if not ids:
+        sys.exit("specguard: no matching rules")
+    return ids
+
+
+def cmd_approve(a):
+    sp = specmod.load(a.repo)
+    done = specmod.approve(sp, _select(a, sp), _reviewer(a, a.repo), _commit(a.repo))
+    specmod.save(a.repo, sp)
+    print(f"approved {len(done)} rule(s)")
+
+
+def cmd_reject(a):
+    sp = specmod.load(a.repo)
+    done = specmod.reject(sp, _select(a, sp), _reviewer(a, a.repo), a.note or "")
+    specmod.save(a.repo, sp)
+    print(f"rejected {len(done)} rule(s)")
+
+
+def cmd_edit(a):
+    sp = specmod.load(a.repo)
+    if not specmod.edit(sp, a.rule, _reviewer(a, a.repo), a.expected, a.known_bug, _commit(a.repo)):
+        sys.exit(f"specguard: unknown rule {a.rule}")
+    specmod.save(a.repo, sp)
+    print(f"updated {a.rule}")
+
+
+def cmd_ack_removed(a):
+    sp = specmod.load(a.repo)
+    done = specmod.remove_missing(sp, a.rule, _reviewer(a, a.repo))
+    specmod.save(a.repo, sp)
+    print(f"removed {len(done)} rule(s) from the spec")
+
+
+def cmd_export(a):
+    md = specmod.to_markdown(specmod.load(a.repo))
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(md)
+    else:
+        print(md)
+
+
+def cmd_graph(a):
+    idx = build_index(a.repo, load_config(a.repo))
+    feats = idx.features()
+    out = {"features": {f: {"files": sorted(v["files"]), "symbols": sorted(v["symbols"]), "routes": v["routes"],
+                            "tests": sorted(v["tests"])} for f, v in sorted(feats.items())},
+           "calls": {k: sorted(v) for k, v in sorted(idx.callees.items())},
+           "routes": [f"{r.method} {r.path} -> {r.handler}" for r in idx.routes],
+           "errors": idx.errors}
+    print(json.dumps(out, indent=2))
+
+
+def cmd_review(a):
+    from .serve import serve
+    who = a.reviewer or gitutil.config_value(a.repo, "user.name")
+    serve(a.repo, a.port, who)
+
+
+def cmd_check(a):
+    from .guard import check, to_markdown
+    cfg = load_config(a.repo)
+    rep = check(a.repo, a.base, cfg, author=a.author, run=not a.no_tests)
+    text = json.dumps(rep, indent=2, default=list) if a.format == "json" else to_markdown(rep)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(text)
+    print(text)
+    sys.exit(1 if rep["verdict"] == "fail" else 0)
+
+
+def cmd_triage(a):
+    from . import triage as tr
+    cfg = load_config(a.repo)
+    if a.issue:
+        with open(a.issue, encoding="utf-8") as f:
+            issue = tr.issue_from_json(json.load(f))
+    else:
+        issue = tr.issue_from_json({"title": a.text or "", "body": ""})
+    idx = build_index(a.repo, cfg)
+    sp = specmod.load(a.repo)
+    t = tr.triage(idx, sp, issue)
+    pack = tr.context_pack(idx, sp, t)
+    plan, warnings, source = None, [], "heuristic"
+    if a.llm and t["status"] != "no_match":
+        from .llm import ClaudeClient, LLMUnavailable, extract_json
+        try:
+            raw = ClaudeClient(cfg["llm_model"]).complete(tr.SYSTEM_PROMPT, tr.build_prompt(pack))
+            plan, warnings = tr.validate_plan(extract_json(raw), idx, sp)
+            source = "claude"
+        except (LLMUnavailable, ValueError) as e:
+            warnings.append(f"Claude unavailable or invalid reply, using heuristic plan: {e}")
+    if plan is None:
+        plan = tr.heuristic_plan(idx, t)
+    plan["issue"], plan["source"], plan["approved"] = issue["key"], source, False
+    path = tr.save_plan(a.repo, issue["key"], plan)
+    out = {"triage": {k: v for k, v in t.items() if k != "issue"}, "context": {
+        "approved_rules": len(pack["approved_rules"]), "code_symbols": len(pack["code"]),
+        "chars": pack["chars"], "redactions": pack["redactions"],
+        "unreviewed_rules_excluded": pack["unreviewed_rules_excluded"]},
+        "plan": plan, "plan_file": os.path.relpath(path, a.repo), "warnings": warnings}
+    if a.json:
+        print(json.dumps(out, indent=2))
+        return
+    print(f"{issue['key']}: {issue['summary']}\nstatus: {t['status']}")
+    for c in t["candidates"]:
+        print(f"  {c['feature']:20} score {c['score']:>6}  {'; '.join(c['reasons'])}")
+    for q in t["questions"]:
+        print(f"  ? {q}")
+    print(f"context: {len(pack['approved_rules'])} approved rules, {len(pack['code'])} code symbols, "
+          f"{pack['chars']} chars, {pack['redactions']} secrets redacted")
+    print(f"plan ({source}) → {out['plan_file']}  (review it, then set \"approved\": true)")
+    for w in warnings:
+        print(f"  ! {w}")
+
+
+def cmd_verify_plan(a):
+    from .planverify import to_markdown, verify_plan
+    with open(a.plan, encoding="utf-8") as f:
+        plan = json.load(f)
+    if not plan.get("approved") and not a.allow_unapproved:
+        sys.exit("specguard: plan is not approved (set \"approved\": true after human review)")
+    res = verify_plan(a.repo, a.base, plan, load_config(a.repo), run=not a.no_tests)
+    print(json.dumps({k: v for k, v in res.items() if k != "guard"}, indent=2) if a.format == "json" else to_markdown(res))
+    sys.exit(1 if res["verdict"] == "fail" else 0)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="specguard", description="Approved-behaviour regression guard for PRs")
+    p.add_argument("--version", action="version", version=__version__)
+    p.add_argument("-C", dest="repo", default=".", help="repository path (default: .)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("init", help="scan the repo and propose a spec")
+    s.add_argument("--no-workflow", dest="workflow", action="store_false")
+    s.set_defaults(fn=cmd_init)
+    s = sub.add_parser("scan", help="rescan; drifted approved rules go to needs_review")
+    s.add_argument("--llm", action="store_true", help="plain-language wording via Claude")
+    s.set_defaults(fn=cmd_scan)
+    s = sub.add_parser("status", help="review progress per feature")
+    s.add_argument("--status")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_status)
+    for name, fn in (("approve", cmd_approve), ("reject", cmd_reject)):
+        s = sub.add_parser(name, help=f"{name} rules by id, feature, file or status")
+        s.add_argument("--rule", action="append")
+        s.add_argument("--feature")
+        s.add_argument("--file")
+        s.add_argument("--status")
+        s.add_argument("--all", action="store_true")
+        s.add_argument("--reviewer")
+        if name == "reject":
+            s.add_argument("--note")
+        s.set_defaults(fn=fn)
+    s = sub.add_parser("edit", help="correct what a rule SHOULD say (approves it)")
+    s.add_argument("--rule", required=True)
+    s.add_argument("--expected", required=True)
+    s.add_argument("--known-bug", action="store_true", help="code currently violates this expectation")
+    s.add_argument("--reviewer")
+    s.set_defaults(fn=cmd_edit)
+    s = sub.add_parser("ack-removed", help="accept that an approved behaviour was intentionally removed")
+    s.add_argument("--rule", action="append", required=True)
+    s.add_argument("--reviewer")
+    s.set_defaults(fn=cmd_ack_removed)
+    s = sub.add_parser("export", help="write the spec as Markdown")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_export)
+    s = sub.add_parser("graph", help="print the feature/code/test graph as JSON")
+    s.set_defaults(fn=cmd_graph)
+    s = sub.add_parser("review", help="local review UI")
+    s.add_argument("--port", type=int, default=8765)
+    s.add_argument("--reviewer")
+    s.set_defaults(fn=cmd_review)
+    s = sub.add_parser("check", help="PR guard: compare working tree with the base branch")
+    s.add_argument("--base", default="origin/main")
+    s.add_argument("--no-tests", action="store_true")
+    s.add_argument("--author")
+    s.add_argument("--format", choices=["md", "json"], default="md")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("triage", help="map an issue to features and draft a fix plan")
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument("--issue", help="Jira issue JSON file")
+    g.add_argument("--text")
+    s.add_argument("--llm", action="store_true", help="root cause + plan via Claude")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=cmd_triage)
+    s = sub.add_parser("verify-plan", help="check the diff stays within an approved plan")
+    s.add_argument("--plan", required=True)
+    s.add_argument("--base", default="origin/main")
+    s.add_argument("--no-tests", action="store_true")
+    s.add_argument("--allow-unapproved", action="store_true")
+    s.add_argument("--format", choices=["md", "json"], default="md")
+    s.set_defaults(fn=cmd_verify_plan)
+
+    a = p.parse_args(argv)
+    a.repo = os.path.abspath(a.repo)
+    try:
+        a.fn(a)
+    except gitutil.GitError as e:
+        sys.exit(f"specguard: {e}")
+    except ValueError as e:
+        sys.exit(f"specguard: {e}")
+
+
+if __name__ == "__main__":
+    main()
