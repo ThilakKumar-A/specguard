@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "specguard"
+version = "0.1.0"
+description = "Approved-behaviour regression guard for pull requests"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+claude = ["anthropic"]
+dev = ["pytest"]
+
+[project.scripts]
+specguard = "specguard.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["specguard*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,224 @@
+"""Application graph: features <-> symbols <-> routes <-> rules <-> tests, plus the call graph."""
+from __future__ import annotations
+
+import fnmatch
+import os
+import re
+from collections import Counter, defaultdict
+
+from . import gitutil
+from .config import SPEC_DIR
+from .model import ScanResult, Symbol
+from .scanners import is_test_file, language_of, scan_file
+
+GENERIC = {"src", "app", "apps", "lib", "libs", "api", "apis", "routes", "routers", "router",
+           "controllers", "controller", "services", "service", "models", "model", "handlers",
+           "handler", "views", "view", "core", "common", "utils", "util", "helpers", "helper",
+           "index", "main", "__init__", "server", "backend", "frontend", "pkg", "internal", "v1",
+           "v2", "v3", "modules", "module", "domain", "entities", "entity", "schemas", "schema", "db",
+           "database", "repositories", "repository", "web", "http", "endpoints", "rest", "resources"}
+SUFFIXES = ("_service", "_services", "_controller", "_routes", "_router", "_model", "_models",
+            "_handler", "_handlers", "_views", "_api", "_repository", "_repo", "_schema", "_schemas",
+            ".service", ".controller", ".routes", ".router", ".model", ".handler", ".api", ".repository")
+
+
+def singular(word: str) -> str:
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if word.endswith(("sses", "xes", "ches", "shes")):
+        return word[:-2]
+    if word.endswith("s") and not word.endswith(("ss", "us", "is")) and len(word) > 3:
+        return word[:-1]
+    return word
+
+
+def _clean(token: str) -> str:
+    token = token.lower()
+    for s in SUFFIXES:
+        if token.endswith(s) and len(token) > len(s):
+            token = token[: -len(s)]
+    token = re.sub(r"[^a-z0-9_]+", "_", token).strip("_")
+    return token
+
+
+def feature_from_path(path: str) -> str:
+    parts = re.sub(r"\.[^./]+$", "", path).split("/")
+    for part in reversed(parts):
+        t = _clean(part)
+        if t and t not in GENERIC and not t.startswith(("test_", "test")) and not re.fullmatch(r"v\d+", t):
+            return singular(t)
+    return "core"
+
+
+def feature_from_route(path: str) -> str | None:
+    for seg in path.strip("/").split("/"):
+        if not seg or seg.startswith((":", "{", "<")) or seg.lower() in GENERIC or re.fullmatch(r"v\d+", seg):
+            continue
+        return singular(_clean(seg))
+    return None
+
+
+class Index:
+    """Everything SpecGuard knows about one snapshot of the code."""
+
+    def __init__(self, scan: ScanResult, config: dict):
+        self.config = config
+        self.symbols: dict[str, Symbol] = {s.key: s for s in scan.symbols}
+        self.routes = scan.routes
+        self.errors = scan.errors
+        self.by_name: dict[str, list[str]] = defaultdict(list)
+        for s in scan.symbols:
+            if not s.is_test and s.kind != "class":
+                self.by_name[s.name].append(s.key)
+        self.route_feature = {}
+        for r in self.routes:
+            f = feature_from_route(r.path)
+            if f:
+                self.route_feature.setdefault(r.handler, f)
+        # a file whose route handlers agree on one feature belongs to it entirely (helpers, constants)
+        votes: dict[str, Counter] = defaultdict(Counter)
+        for handler, f in self.route_feature.items():
+            votes[handler.split("::", 1)[0]][f] += 1
+        self.file_feature = {fn: c.most_common(1)[0][0] for fn, c in votes.items()}
+        self.known_features = set(self.route_feature.values())
+        self.callees: dict[str, set] = defaultdict(set)
+        self.callers: dict[str, set] = defaultdict(set)
+        for s in scan.symbols:
+            if s.is_test:
+                continue
+            for c in s.calls:
+                for tgt in self.by_name.get(c, []):
+                    if tgt != s.key:
+                        self.callees[s.key].add(tgt)
+                        self.callers[tgt].add(s.key)
+        self.rules = []
+        for r in scan.rules:
+            r.feature = self.feature_of(r.file, r.symbol)
+            self.rules.append(r)
+        self.tests = self._link_tests()
+
+    # ---- features ---------------------------------------------------------------------------
+    def feature_of(self, file: str, qualname: str) -> str:
+        for name, globs in (self.config.get("features") or {}).items():
+            if any(fnmatch.fnmatch(file, g) for g in globs):
+                return name
+        key = f"{file}::{qualname}"
+        if key in self.route_feature:
+            return self.route_feature[key]
+        # a method of a class handling one route-feature inherits it
+        top = f"{file}::{qualname.split('.')[0]}"
+        if top in self.route_feature:
+            return self.route_feature[top]
+        if file in self.file_feature:
+            return self.file_feature[file]
+        cls = singular(_clean(re.sub(r"(?<!^)(?=[A-Z])", "_", qualname.split(".")[0])))
+        if cls in self.known_features:
+            return cls
+        return feature_from_path(file)
+
+    def features(self) -> dict[str, dict]:
+        out: dict[str, dict] = defaultdict(lambda: {"files": set(), "symbols": set(), "routes": [], "tests": set()})
+        for s in self.symbols.values():
+            if not s.is_test:
+                f = self.feature_of(s.file, s.qualname)
+                out[f]["files"].add(s.file)
+                out[f]["symbols"].add(s.key)
+        for r in self.routes:
+            out[self.feature_of(r.file, self.symbols[r.handler].qualname if r.handler in self.symbols else "")
+                ]["routes"].append(f"{r.method} {r.path}")
+        for tid, t in self.tests.items():
+            for k in t["covers"]:
+                s = self.symbols.get(k)
+                if s:
+                    out[self.feature_of(s.file, s.qualname)]["tests"].add(tid)
+        return out
+
+    # ---- graph walks ------------------------------------------------------------------------
+    def expand(self, keys, edges: dict, depth: int) -> dict[str, int]:
+        """BFS from keys along edges; returns {key: distance}."""
+        dist = {k: 0 for k in keys}
+        frontier = list(keys)
+        for d in range(1, depth + 1):
+            nxt = []
+            for k in frontier:
+                for n in edges.get(k, ()):
+                    if n not in dist:
+                        dist[n] = d
+                        nxt.append(n)
+            frontier = nxt
+        return dist
+
+    def _link_tests(self) -> dict:
+        tests = {}
+        route_res = [(r, r.regex()) for r in self.routes]
+        for s in self.symbols.values():
+            if not s.is_test:
+                continue
+            if s.lang == "python":
+                if s.kind not in ("function", "method") or not s.name.startswith("test"):
+                    continue
+                tid = f"{s.file}::{s.qualname.replace('.', '::')}"
+            elif s.kind == "test":
+                tid = f"{s.file}::{s.qualname}"
+            else:
+                continue
+            direct = set()
+            for name in set(s.refs) | set(s.calls):
+                direct.update(self.by_name.get(name, []))
+            for lit in s.strings:
+                if lit.startswith("/"):
+                    path = lit.split("?")[0]
+                    for r, rx in route_res:
+                        if rx.match(path) or path.rstrip("/") == r.path.rstrip("/"):
+                            direct.add(r.handler)
+            covers = set(self.expand(direct, self.callees, 4))
+            tests[tid] = {"file": s.file, "name": s.qualname, "lang": s.lang, "direct": direct, "covers": covers}
+        return tests
+
+    def tests_covering(self, keys) -> set[str]:
+        keys = set(keys)
+        return {tid for tid, t in self.tests.items() if t["covers"] & keys}
+
+
+def _excluded(path: str, cfg: dict) -> bool:
+    if path.startswith(SPEC_DIR + "/"):
+        return True
+    return any(fnmatch.fnmatch(path, g) or fnmatch.fnmatch("/" + path, g) for g in cfg.get("exclude", []))
+
+
+def scan_texts(files: dict[str, str]) -> ScanResult:
+    total = ScanResult()
+    for path, text in sorted(files.items()):
+        r = scan_file(path, text)
+        total.symbols += r.symbols
+        total.rules += r.rules
+        total.routes += r.routes
+        total.errors += r.errors
+    return total
+
+
+def read_worktree(repo: str, cfg: dict, only: set | None = None) -> dict[str, str]:
+    files = {}
+    limit = int(cfg.get("max_file_kb", 512)) * 1024
+    for rel in (sorted(only) if only is not None else gitutil.list_files(repo)):
+        if not language_of(rel) or _excluded(rel, cfg):
+            continue
+        full = os.path.join(repo, rel)
+        if not os.path.isfile(full) or os.path.islink(full):
+            continue
+        if os.path.getsize(full) > limit:
+            continue
+        with open(full, "rb") as f:
+            raw = f.read()
+        if b"\x00" in raw[:8000]:
+            continue
+        files[rel] = raw.decode("utf-8", "replace")
+    return files
+
+
+def build_index(repo: str, cfg: dict) -> Index:
+    return Index(scan_texts(read_worktree(repo, cfg)), cfg)
+
+
+__all__ = ["Index", "build_index", "scan_texts", "read_worktree", "feature_from_path",
+           "feature_from_route", "is_test_file"]
