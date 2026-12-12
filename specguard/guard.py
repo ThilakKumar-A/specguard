@@ -358,7 +358,11 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
         k = anchor_key(f) if f.get("file") else None
         if k:
             risky_anchors |= test_targets(k)
-    selected = head_idx.tests_covering(seeds | risky_anchors)
+    # renamed / moved code keeps its behaviour but can break imports: always re-run its tests
+    relocated = set(diff["moved"].values())
+    renamed_to = {new for st, old, new in code_changes if st == "R"}
+    relocated |= {k for k, s in head_idx.symbols.items() if s.file in renamed_to and not s.is_test}
+    selected = head_idx.tests_covering(seeds | risky_anchors | relocated)
     selected |= {t for t, v in head_idx.tests.items() if v["file"] in changed_paths}
     selected = sorted(selected)
     tests = {"total": len(head_idx.tests), "selected": selected, "results": {}}
