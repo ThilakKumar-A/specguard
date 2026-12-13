@@ -1,4 +1,4 @@
-# SpecGuard (MVP)
+# SpecGuard 
 
 **A regression guard for pull requests, checked against behaviour your team has approved.**
 SpecGuard reads your app, proposes an *Expected Outcome Specification* (the business rules the code
