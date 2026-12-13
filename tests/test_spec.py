@@ -1,5 +1,6 @@
 """Spec lifecycle: approved behaviour is never silently updated."""
 import json
+import os
 
 import pytest
 
@@ -107,3 +108,28 @@ def test_stats_and_select(tmp_path):
     st = specmod.stats(sp)
     assert st["by_feature"]["pricing"]["approved"] == st["by_feature"]["pricing"]["total"] > 0
     assert 0 < st["review_progress"] < 100
+
+
+def test_moved_rule_keeps_its_approval_on_rescan(tmp_path):
+    # the guard moves to another module (and so another feature): same code, so the approval follows it
+    r = make_repo(tmp_path / "r", {"app/teams.py": SRC})
+    sp = r.init_spec(reviewer="Ana")
+    before = {(e["kind"], e["observed"]) for e in sp["rules"].values() if e["status"] == "approved"}
+    os.remove(os.path.join(r.path, "app/teams.py"))
+    r.write("app/seats.py", SRC)
+    changes = specmod.merge_scan(sp, r.index())
+    after = {(e["kind"], e["observed"]) for e in sp["rules"].values() if e["status"] == "approved"}
+    assert changes["rekeyed"] == len(before) and changes["missing"] == 0
+    assert after == before
+    assert all(e["approved_by"] == "Ana" and e["history"][-1]["action"] == "rekeyed"
+               for e in sp["rules"].values())
+
+
+def test_changed_and_moved_rule_is_not_rekeyed(tmp_path):
+    r = make_repo(tmp_path / "r", {"app/teams.py": SRC})
+    sp = r.init_spec()
+    os.remove(os.path.join(r.path, "app/teams.py"))
+    r.write("app/seats.py", SRC.replace("LIMIT = 5", "LIMIT = 50"))
+    specmod.merge_scan(sp, r.index())
+    assert any(e["status"] == "missing" and e["kind"] == "constant" for e in sp["rules"].values())
+    assert any(e["status"] == "proposed" and e["observed"] == "LIMIT = 50" for e in sp["rules"].values())

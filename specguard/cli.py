@@ -27,7 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install specguard   # or: pip install git+<your fork>
+      # SpecGuard is not on PyPI yet: install from the repository (private repo: use a token or vendor it)
+      - run: pip install "git+https://github.com/ThilakKumar-A/specguard"
       - run: pip install -r requirements.txt || true
       - name: Check approved behaviour
         env:
@@ -91,6 +92,8 @@ def cmd_scan(a):
             print(f"Claude unavailable, kept extracted wording: {e}", file=sys.stderr)
     specmod.save(a.repo, sp)
     print(json.dumps(ch))
+    if ch.get("rekeyed"):
+        print(f"{ch['rekeyed']} approved rule(s) moved with identical code; approval carried over (see history)")
     if ch["drifted"] or ch["missing"]:
         print(f"{ch['drifted'] + ch['missing']} approved rule(s) need review: specguard status --status needs_review")
 
@@ -118,6 +121,9 @@ def _select(a, sp):
     ids = []
     for rid in (a.rule or [None]):
         ids += specmod.select(sp, rule=rid, feature=a.feature, file=a.file, status=a.status)
+    if not a.rule and not a.status:
+        # a bulk selection never overturns an earlier rejection; name the rule or pass --status rejected
+        ids = [i for i in ids if sp["rules"][i]["status"] != "rejected"]
     if not ids:
         sys.exit("specguard: no matching rules")
     return ids

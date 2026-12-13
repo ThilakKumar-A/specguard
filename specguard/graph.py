@@ -16,7 +16,10 @@ GENERIC = {"src", "app", "apps", "lib", "libs", "api", "apis", "routes", "router
            "handler", "views", "view", "core", "common", "utils", "util", "helpers", "helper",
            "index", "main", "__init__", "server", "backend", "frontend", "pkg", "internal", "v1",
            "v2", "v3", "modules", "module", "domain", "entities", "entity", "schemas", "schema", "db",
-           "database", "repositories", "repository", "web", "http", "endpoints", "rest", "resources"}
+           "database", "repositories", "repository", "web", "http", "endpoints", "rest", "resources", "init"}
+# path segments that name an action, not a resource: /create, /<id>/update
+ACTIONS = {"create", "update", "delete", "edit", "new", "list", "add", "remove", "view", "detail", "details",
+           "show", "search", "save", "destroy", "get", "set", "hello", "health", "healthz", "ping", "status"}
 SUFFIXES = ("_service", "_services", "_controller", "_routes", "_router", "_model", "_models",
             "_handler", "_handlers", "_views", "_api", "_repository", "_repo", "_schema", "_schemas",
             ".service", ".controller", ".routes", ".router", ".model", ".handler", ".api", ".repository")
@@ -52,7 +55,8 @@ def feature_from_path(path: str) -> str:
 
 def feature_from_route(path: str) -> str | None:
     for seg in path.strip("/").split("/"):
-        if not seg or seg.startswith((":", "{", "<")) or seg.lower() in GENERIC or re.fullmatch(r"v\d+", seg):
+        if not seg or seg.startswith((":", "{", "<")) or seg.lower() in GENERIC or seg.lower() in ACTIONS \
+                or re.fullmatch(r"v\d+", seg):
             continue
         return singular(_clean(seg))
     return None
@@ -71,15 +75,20 @@ class Index:
             if not s.is_test and s.kind != "class":
                 self.by_name[s.name].append(s.key)
         self.route_feature = {}
+        # a file's helpers and constants follow the majority of its route handlers. Unlabelled routes
+        # ("/", "/create") vote for the file's own path feature, so one new route can't relabel a file.
+        votes: dict[str, Counter] = defaultdict(Counter)
+        voted = set()
         for r in self.routes:
+            if r.handler in voted:
+                continue
+            voted.add(r.handler)
+            fn = r.handler.split("::", 1)[0]
             f = feature_from_route(r.path)
             if f:
                 self.route_feature.setdefault(r.handler, f)
-        # a file whose route handlers agree on one feature belongs to it entirely (helpers, constants)
-        votes: dict[str, Counter] = defaultdict(Counter)
-        for handler, f in self.route_feature.items():
-            votes[handler.split("::", 1)[0]][f] += 1
-        self.file_feature = {fn: c.most_common(1)[0][0] for fn, c in votes.items()}
+            votes[fn][f or feature_from_path(fn)] += 1
+        self.file_feature = {fn: sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[0][0] for fn, c in votes.items()}
         self.known_features = set(self.route_feature.values())
         self.callees: dict[str, set] = defaultdict(set)
         self.callers: dict[str, set] = defaultdict(set)

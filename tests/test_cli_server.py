@@ -154,3 +154,16 @@ def test_review_server_flow_and_protections(server):
     assert code == 200
     e = specmod.load(r.path)["rules"][rid]
     assert e["expected"] == "Only owners invite" and e["known_bug"] and e["approved_by"] == "Ana"
+
+
+def test_bulk_approve_does_not_overturn_rejection(tmp_path):
+    r = make_repo(tmp_path / "r", demo=True)
+    assert sg(r, "init", "--no-workflow") == 0
+    assert sg(r, "reject", "--feature", "pricing", "--reviewer", "Owner") == 0
+    assert sg(r, "approve", "--all", "--reviewer", "Owner") == 0
+    sp = specmod.load(r.path)
+    pricing = [e for e in sp["rules"].values() if e["feature"] == "pricing"]
+    assert pricing and all(e["status"] == "rejected" for e in pricing)
+    rid = sorted(rid for rid, e in sp["rules"].items() if e["feature"] == "pricing")[0]
+    assert sg(r, "approve", "--rule", rid, "--reviewer", "Owner") == 0       # explicit id still works
+    assert specmod.load(r.path)["rules"][rid]["status"] == "approved"

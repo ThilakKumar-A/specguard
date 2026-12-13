@@ -267,3 +267,33 @@ def test_javascript_repo_end_to_end(tmp_path):
     assert v["kind"] == "permission" and "viewer" in v["observed"] and v["feature"] == "file"
     assert rep["tests"]["selected"] == ["src/routes/files.test.js::upload"]
     assert rep["tests"]["results"] == {"src/routes/files.test.js::upload": "not_run"}
+
+
+def test_touched_rule_with_passing_tests_passes(demo):
+    # refactor inside a guarded function: rule intact, its linked tests pass -> verified, no human needed
+    demo.replace(USERS, '    team.append(email)\n    return {"invited": email, "seats_used": len(team)}',
+                 '    team.append(email)\n    used = len(team)\n    return {"invited": email, "seats_used": used}')
+    rep = run(demo)
+    risky = by_cat(rep, "at_risk")
+    assert risky and all(f["test_status"] == "passing" for f in risky)
+    assert rep["verdict"] == "pass"
+    assert "verified by their tests" in to_markdown(rep)
+
+
+def test_field_contract_equivalence():
+    from specguard.guard import same_field_contract as same
+    assert same("M.id: int = 0", "M.id_: int = Field(0, alias='id')")            # wire name kept via alias
+    assert same("M.n: int = Schema(5, ge=1)", "M.n: int = Field(5, ge=1)")      # pydantic Schema -> Field
+    assert not same("M.at: datetime", "M.at: Optional[datetime]")               # now nullable: real change
+    assert not same("M.n: int = Field(5, ge=1)", "M.n: int = Field(5, ge=0)")   # constraint relaxed
+    assert not same("M.a: int", "M.b: int")                                     # wire name changed
+
+
+def test_junit_parametrized_cases_roll_up(tmp_path):
+    from specguard.guard import _parse_junit
+    x = tmp_path / "j.xml"
+    x.write_text('<testsuite><testcase classname="tests.test_a" name="test_p[1]"/>'
+                 '<testcase classname="tests.test_a" name="test_p[2]"><failure/></testcase>'
+                 '<testcase classname="tests.test_a" name="test_q[x]"/></testsuite>')
+    r = _parse_junit(str(x))
+    assert r[("tests.test_a", "test_p")] == "failed" and r[("tests.test_a", "test_q")] == "passed"

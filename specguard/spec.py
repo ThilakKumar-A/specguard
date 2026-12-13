@@ -120,6 +120,27 @@ def merge_scan(spec: dict, index: Index, commit: str = "") -> dict:
             e["status"] = "needs_review"
             _hist(e, "drift-detected", commit=commit)
             changes["drifted"] += 1
+    # re-key: an approved rule whose id vanished but whose exact code reappears under a new id (moved to
+    # another file/symbol, or its feature label changed) keeps its approval. Same fingerprint = same behaviour.
+    fresh = {}
+    for rid, e in rules.items():
+        if rid in seen and e["status"] == "proposed" and not e.get("approved_fingerprint"):
+            fresh.setdefault((e["kind"], e["fingerprint"]), rid)
+    changes["rekeyed"] = 0
+    for rid, e in list(rules.items()):
+        if rid in seen or e["status"] != "approved" or e.get("source") == "llm":
+            continue
+        new_id = fresh.pop((e["kind"], e.get("approved_fingerprint")), None)
+        if new_id:
+            n = rules[new_id]
+            for k in ("status", "expected", "approved_fingerprint", "approved_by", "approved_at", "approved_commit",
+                      "known_bug", "note", "description"):
+                if k in e:
+                    n[k] = e[k]
+            n["history"] = (e.get("history") or [])[-19:]
+            _hist(n, "rekeyed", commit=commit, previous_id=rid)
+            del rules[rid]
+            changes["rekeyed"] += 1
     for rid, e in list(rules.items()):
         if rid in seen:
             continue

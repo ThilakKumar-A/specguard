@@ -22,6 +22,7 @@ from ..model import ExtractedRule, Route, ScanResult, Symbol, sha
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
 ROUTE_ATTRS = HTTP_METHODS | {"route", "api_route", "websocket"}
 MODEL_BASES = {"Base", "Model", "SQLModel", "BaseModel", "Document", "DeclarativeBase", "TypedDict"}
+MODEL_NAME_RE = re.compile(r"(Model|Schema|Entity|DTO|Record)(Mixin)?$|^\w*Base$")
 PERM_RE = re.compile(r"(role|permission|perm|scope|admin|authori[sz]e|requires?_|_required|login|authenticated)", re.I)
 REJECT_CALLS = {"abort", "HTTPException", "PermissionDenied", "Forbidden", "BadRequest",
                 "ValidationError", "Http404", "NotFound", "Unauthorized"}
@@ -138,6 +139,25 @@ def _rejection(stmts: list) -> str | None:
     return None
 
 
+def _is_dispatch(test: ast.AST) -> bool:
+    src = ast.unparse(test)
+    return bool(re.fullmatch(r"(request|req|self\.request)\.method\s*(==|!=|in)\s*.+", src))
+
+
+def _validation_error(stmts: list) -> str | None:
+    """Form-style validation: `error = 'Username is required.'` / `flash('...')` / `errors.append('...')`."""
+    for s in stmts:
+        if isinstance(s, ast.Assign) and isinstance(s.value, ast.Constant) and isinstance(s.value.value, str):
+            if any(isinstance(t, ast.Name) and re.search(r"err|message|msg", t.id, re.I) for t in s.targets):
+                return f"error {s.value.value!r}"
+        if isinstance(s, ast.Expr) and isinstance(s.value, ast.Call):
+            name = _call_name(s.value.func)
+            if name in ("flash", "append", "add_error") and s.value.args and isinstance(s.value.args[0], ast.Constant):
+                if name != "append" or re.search(r"err", _dotted(s.value.func), re.I):
+                    return f"{name} {s.value.args[0].value!r}"
+    return None
+
+
 def _effects(stmts: list) -> str:
     out = []
     for s in stmts:
@@ -154,6 +174,7 @@ class _Ctx:
         self.prefixes: dict[str, str] = {}
         self.ordinals: dict = defaultdict(int)
         self.is_test = is_test_path(path)
+        self.models: set[str] = set()
 
     def src(self, node) -> str:
         end = getattr(node, "end_lineno", node.lineno)
@@ -260,7 +281,9 @@ def _function(node, qual: str, ctx: _Ctx, kind: str) -> None:
     def visit(s):
         if isinstance(s, ast.If):
             cond = ast.unparse(s.test)
-            rej = _rejection(s.body)
+            if _is_dispatch(s.test):     # `if request.method == "POST"`: plumbing, not a business rule
+                return
+            rej = _rejection(s.body) or _validation_error(s.body)
             if rej:
                 ctx.add_rule("guard", f"Rejects when `{cond}`: {rej}",
                              ast.dump(s.test) + "|" + rej, _subject(s.test), qual, s)
@@ -279,8 +302,11 @@ def _function(node, qual: str, ctx: _Ctx, kind: str) -> None:
 
 def _model_class(node: ast.ClassDef, qual: str, ctx: _Ctx) -> None:
     bases = {_call_name(b) or _dotted(b) for b in node.bases}
-    if not bases & MODEL_BASES and not any(b.endswith(".Model") for b in bases):
+    # project model bases (RWModel, DBModelMixin, OrderSchema...) count, not only the library ones
+    last = {(b or "").rsplit(".", 1)[-1] for b in bases}
+    if not (last & MODEL_BASES or last & ctx.models or any(MODEL_NAME_RE.search(b) for b in last)):
         return
+    ctx.models.add(node.name)
     for s in node.body:
         if isinstance(s, ast.AnnAssign) and isinstance(s.target, ast.Name):
             fname, ann = s.target.id, ast.unparse(s.annotation)
