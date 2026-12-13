@@ -35,6 +35,34 @@ def _finding(category, severity, rule_id=None, e=None, **kw):
     return f
 
 
+_FIELD_RE = re.compile(r"^(?:\w+\.)?(\w+)(?::\s*(.*?))?(?:\s*=\s*(.*))?$", re.S)
+
+
+def _field_contract(stmt: str):
+    """'Cls.tag_list: List[str] = Schema([], alias="tagList")' -> ('tagList', 'List[str]', '[]')"""
+    m = _FIELD_RE.match((stmt or "").strip())
+    if not m:
+        return None
+    name, ann, val = m.group(1), (m.group(2) or "").replace(" ", ""), (m.group(3) or "").strip()
+    call = re.fullmatch(r"(?:\w+\.)?(Schema|Field)\((.*)\)", val, re.S)
+    if call:                                   # pydantic renamed Schema -> Field; same meaning
+        args = [a.strip() for a in re.split(r",(?![^()\[\]{}]*[)\]}])", call.group(2)) if a.strip()]
+        alias = next((re.sub(r"^alias\s*=\s*", "", a).strip("'\"") for a in args if re.match(r"alias\s*=", a)), None)
+        name = alias or name
+        rest = [a for a in args if not re.match(r"alias\s*=", a)]
+        val = rest[0] if rest and "=" not in rest[0] else ("..." if not rest else ",".join(rest))
+        extra = ",".join(sorted(a.replace(" ", "") for a in rest[1:]))
+        val = val + ("|" + extra if extra else "")
+    if val in ("", "..."):
+        val = "<required>"
+    return name, ann, val.replace(" ", "")
+
+
+def same_field_contract(old: str, new: str) -> bool:
+    a, b = _field_contract(old), _field_contract(new)
+    return bool(a and b and a == b)
+
+
 def _symbol_diff(base_idx: Index, head_idx: Index, changes) -> dict:
     """Classify symbol-level changes. Formatting/comment/docstring-only edits are 'cosmetic'."""
     out = {"modified": set(), "added": set(), "removed": set(), "moved": {}, "cosmetic_files": [],
@@ -120,8 +148,16 @@ def _parse_junit(path: str) -> dict:
         cls, name = tc.get("classname", ""), tc.get("name", "")
         failed = tc.find("failure") is not None or tc.find("error") is not None
         skipped = tc.find("skipped") is not None
-        res[(cls, name)] = "failed" if failed else ("skipped" if skipped else "passed")
+        status = "failed" if failed else ("skipped" if skipped else "passed")
+        # parametrized cases (test_x[a], test_x[b]) roll up to test_x: worst status wins
+        for key in {(cls, name), (cls, name.split("[", 1)[0])}:
+            prev = res.get(key)
+            if prev is None or _RANK[status] > _RANK[prev]:
+                res[key] = status
     return res
+
+
+_RANK = {"skipped": 0, "passed": 1, "failed": 2}
 
 
 def run_tests(repo: str, cfg: dict, test_ids: list[str], idx: Index, timeout: int = 900) -> dict:
@@ -243,6 +279,9 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
                 f = _finding("intentional_change", "info", rid, e, observed=now_stmt,
                              new_expected=h_spec.get("expected"), changed_by=h_spec.get("approved_by"),
                              detail="Behaviour change approved in this PR's spec update.")
+            elif e.get("kind") == "field" and same_field_contract(e.get("observed") or "", now_stmt):
+                f = _finding("moved", "info", rid, e, observed=now_stmt,
+                             detail="Field definition rewritten; external name, type and default unchanged.")
             else:
                 f = _finding("violation", "blocking", rid, e, observed=now_stmt,
                              detail="Code no longer matches the approved behaviour.")
@@ -292,8 +331,32 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
                 "approved_in_pr": bool(hs and hs.get("status") == "approved"),
                 "approved_by": hs.get("approved_by") if hs else None})
 
+    # a removed rule whose exact behaviour reappears elsewhere in this PR was moved, not removed
+    # (constant moved to a settings module, guard moved into a dependency, field moved to a base class)
+    def _norm(st):
+        return re.sub(r"^[A-Za-z_][\w]*\.", "", st or "")      # "Profile.image: str" ~ "Base.image: str"
+    for f in [x for x in report["findings"] if x["category"] == "removed"]:
+        fp = (truth.get(f["rule_id"]) or {}).get("approved_fingerprint")
+        for n in report["new_behaviors"]:
+            hr = head_rules.get(n["rule_id"])
+            if n["kind"] == f["kind"] and ((hr is not None and hr.fingerprint == fp)
+                                           or n["statement"] == f["expected"]
+                                           or (f["kind"] == "field" and _norm(n["statement"]) == _norm(f["expected"]))):
+                report["new_behaviors"].remove(n)
+                f.update(category="moved", severity="info", observed=n["statement"], new_rule_id=n["rule_id"],
+                         moved_to=f"{n['file']}::{n['symbol']}",
+                         detail=f"Same behaviour now lives in {n['file']} ({n['symbol']}). Run `specguard scan` to re-key.")
+                break
+
     # pair "removed" + "new" in the same symbol and kind: that is a changed rule, show before/after
     import difflib
+    for f in [x for x in report["findings"] if x["category"] == "removed" and x["kind"] == "field"]:
+        for n in report["new_behaviors"]:
+            if n["kind"] == "field" and n["symbol"] == f["symbol"] and same_field_contract(f["expected"], n["statement"]):
+                report["new_behaviors"].remove(n)
+                f.update(category="moved", severity="info", observed=n["statement"], new_rule_id=n["rule_id"],
+                         detail="Renamed in code; external (wire) name, type and default unchanged.")
+                break
     for f in [x for x in report["findings"] if x["category"] == "removed"]:
         best, score = None, 0.0
         for n in report["new_behaviors"]:
@@ -303,7 +366,13 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
                     best, score = n, r
         if best and score >= 0.5:
             report["new_behaviors"].remove(best)
-            if best["approved_in_pr"]:
+            hr = head_rules.get(best["rule_id"])
+            if hr is not None and hr.fingerprint == (truth.get(f["rule_id"]) or {}).get("approved_fingerprint"):
+                # same code, same statement: only the inferred feature label (and so the id) moved
+                f.update(category="relabelled", severity="info", observed=best["statement"],
+                         new_rule_id=best["rule_id"],
+                         detail="Behaviour unchanged; its feature label changed. Run `specguard scan` to re-key.")
+            elif best["approved_in_pr"]:
                 f.update(category="intentional_change", severity="info", observed=best["statement"],
                          changed_by=best["approved_by"], new_rule_id=best["rule_id"],
                          detail="Behaviour change approved in this PR's spec update.")
@@ -390,7 +459,8 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
     blocking = [f for f in report["findings"] if f["category"] in fail_on or f["category"] == "spec_invalid"
                 or f["category"] == "spec_tampered"]
     report["verdict"] = "fail" if blocking else (
-        "review" if any(f["category"] == "at_risk" for f in report["findings"]) or report["new_behaviors"] else "pass")
+        "review" if any(f["category"] == "at_risk" and f.get("test_status") != "passing" for f in report["findings"])
+        or report["new_behaviors"] else "pass")
     cats: dict[str, int] = {}
     for f in report["findings"]:
         cats[f["category"]] = cats.get(f["category"], 0) + 1
@@ -412,6 +482,11 @@ def to_markdown(rep: dict) -> str:
     head = {"fail": "❌ **SpecGuard: approved behaviour is broken**",
             "review": "⚠️ **SpecGuard: approved behaviour at risk, review needed**",
             "pass": "✅ **SpecGuard: no approved behaviour affected**"}[v]
+    risky = [f for f in rep["findings"] if f["category"] == "at_risk"]
+    if v == "review" and all(f.get("test_status") == "passing" for f in risky):
+        head = "⚠️ **SpecGuard: new behaviour needs spec review**"
+    elif v == "pass" and risky:
+        head = f"✅ **SpecGuard: no approved behaviour broken** ({len(risky)} touched rule(s) verified by their tests)"
     s = rep["summary"]
     lines = [head, ""]
     lines.append(f"Checked against **{s['approved_rules']}** approved rules · features impacted: "
@@ -423,7 +498,8 @@ def to_markdown(rep: dict) -> str:
               ("test_failure", "🔴 Impacted tests failing"), ("self_approval", "🔴 Self-approved spec change"),
               ("spec_tampered", "🔴 Spec edited without approval"), ("spec_invalid", "🔴 Spec file invalid"),
               ("at_risk", "🟠 At risk: verify"), ("intentional_change", "🔵 Intentional changes (approved in this PR)"),
-              ("removal_approved", "🔵 Removals approved in this PR")]
+              ("removal_approved", "🔵 Removals approved in this PR"), ("relabelled", "⚪ Feature label changed (behaviour identical)"),
+              ("moved", "⚪ Moved (behaviour identical, new location)")]
     verified = [f for f in rep["findings"] if f["category"] == "at_risk" and f.get("test_status") == "passing"]
     for cat, title in groups:
         items = [f for f in rep["findings"] if f["category"] == cat and f not in verified]

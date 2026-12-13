@@ -59,7 +59,11 @@ specguard check --base main
 
 * Works offline and deterministically. Claude is optional (`pip install anthropic`, then `ant auth login` or set
   `ANTHROPIC_API_KEY`) and is used for plain-language rule wording (`scan --llm`) and root-cause plans (`triage --llm`).
-* 63 scenario tests (`python -m pytest`), plus a seeded-regression benchmark (`python bench/benchmark.py`).
+* 71 scenario tests (`python -m pytest`), plus a seeded-regression benchmark (`python bench/benchmark.py`).
+* **Tested end to end on real repositories** ([docs/E2E_REPORT.md](docs/E2E_REPORT.md)): on the Flask tutorial app it blocked
+  8/8 realistic regressions (the app's own tests: 6/8) with 0/3 harmless PRs blocked. On 39 real commits of a FastAPI
+  backend it had 0 crashes, a 0.12s median check, and 5 of 8 blocks were real API contract changes.
+  The same report covers **configuration, CI and how to run every test yourself**.
 * Languages: Python (AST-accurate) and JS/TS (lexer-based). Not yet: Java/Go/C#, SQL/migrations, UI behaviour.
 * CI: GitHub Action template (`.github/workflows/specguard.yml` written by `init`). Not yet: a hosted GitHub App or
   live Jira webhook (`triage` accepts Jira REST or webhook JSON).

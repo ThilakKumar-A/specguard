@@ -161,3 +161,46 @@ def test_python_tests_link_through_call_graph_and_fstrings():
 def test_non_code_files_ignored():
     assert not scan_file("README.md", "# hi").symbols
     assert not scan_file("lib.min.js", "function a(){}").symbols
+
+
+FLASK_FORM = '''
+bp = Blueprint("blog", __name__)
+
+@bp.route("/")
+def index():
+    return 1
+
+@bp.route("/create", methods=("GET", "POST"))
+@login_required
+def create():
+    if request.method == "POST":
+        title = request.form["title"]
+        error = None
+        if not title:
+            error = "Title is required."
+        if error is not None:
+            flash(error)
+    return 2
+
+def get_post(id):
+    if post is None:
+        abort(404)
+    return post
+'''
+
+
+def test_flask_form_validation_is_a_guard_and_method_dispatch_is_not():
+    rules = scan_python("blog.py", FLASK_FORM).rules
+    stmts = [r.statement for r in rules]
+    assert any("not title" in s and "Title is required." in s for s in stmts)
+    assert not any("request.method" in s for s in stmts)
+    assert any(r.kind == "permission" and "login_required" in r.statement for r in rules)
+
+
+def test_action_routes_and_one_new_route_do_not_relabel_a_file():
+    idx = Index(scan_texts({"flaskr/blog.py": FLASK_FORM}), DEFAULTS)
+    assert {r.feature for r in idx.rules} == {"blog"}
+    with_about = FLASK_FORM + '\n@bp.route("/about")\ndef about():\n    return 3\n'
+    idx2 = Index(scan_texts({"flaskr/blog.py": with_about}), DEFAULTS)
+    old = {r.rule_id for r in idx.rules}
+    assert old <= {r.rule_id for r in idx2.rules}, "existing rule ids must survive an added route"
