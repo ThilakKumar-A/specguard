@@ -14,7 +14,7 @@ from ..model import ExtractedRule, Route, ScanResult, Symbol, sha
 
 KEYWORDS = {"if", "for", "while", "switch", "catch", "function", "return", "typeof", "new",
             "await", "async", "else", "do", "try", "constructor", "super", "import", "require"}
-TEST_RE = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?$)|(^|/)__tests__/")
+TEST_RE = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?$)|(^|/)(__tests__|tests?|spec|e2e|cypress)/")
 STR_RE = re.compile(r"""(['"`])((?:\\.|(?!\1)[^\\])*)\1""", re.S)
 IDENT_RE = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 

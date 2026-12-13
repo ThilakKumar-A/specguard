@@ -65,8 +65,17 @@ class Route:
 
     def regex(self) -> re.Pattern:
         # /invoices/{id} or /invoices/:id  ->  /invoices/[^/]+
-        pat = re.sub(r"\{[^}]+\}|:[A-Za-z_]\w*|<[^>]+>", r"[^/]+", self.path.rstrip("/"))
-        return re.compile("^" + pat + "/?$")
+        # literal text is escaped, so paths with regex characters ('/api/*', '/user/:id?', '/a+b') never crash
+        out, pos, path = [], 0, self.path.rstrip("/")
+        for m in re.finditer(r"\{[^}]+\}|:[A-Za-z_]\w*(\?)?|<[^>]+>|\*", path):
+            lit, tok = path[pos:m.start()], m.group(0)
+            if m.group(1) and lit.endswith("/"):        # '/:op?' -> the whole segment is optional
+                out.append(re.escape(lit[:-1]) + "(?:/[^/]+)?")
+            else:
+                out.append(re.escape(lit) + (".*" if tok == "*" else "(?:[^/]+)?" if m.group(1) else "[^/]+"))
+            pos = m.end()
+        out.append(re.escape(path[pos:]))
+        return re.compile("^" + "".join(out) + "/?$")
 
 
 @dataclass

@@ -252,6 +252,28 @@ def cmd_verify_plan(a):
     sys.exit(1 if res["verdict"] == "fail" else 0)
 
 
+def cmd_backtest(a):
+    from .backtest import BacktestError, backtest, to_markdown
+
+    def progress(r):
+        print(f"  {r['label']:8} {r['sha'][:8]} {r['verdict']:6} {r['subject'][:60]}"
+              + (f"  [{r['error'][:60]}]" if r["error"] else ""), file=sys.stderr, flush=True)
+    try:
+        res = backtest(a.repo, reverted=a.reverted, controls=a.controls, commits=a.commit, run_tests=a.tests,
+                       rev=a.rev, seed=a.seed, progress=progress)
+    except BacktestError as e:
+        sys.exit(f"specguard backtest: {e}")
+    if not res["rows"]:
+        sys.exit("specguard backtest: no PRs to replay (no reverted PRs touching code found; pass --commit)")
+    out = json.dumps(res, indent=2) if a.format == "json" else to_markdown(res, a.name, a.url)
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(out)
+        print(f"wrote {a.out}", file=sys.stderr)
+    else:
+        print(out)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="specguard", description="Approved-behaviour regression guard for PRs")
     p.add_argument("--version", action="version", version=__version__)
@@ -319,6 +341,20 @@ def main(argv=None):
     s.add_argument("--allow-unapproved", action="store_true")
     s.add_argument("--format", choices=["md", "json"], default="md")
     s.set_defaults(fn=cmd_verify_plan)
+
+    s = sub.add_parser("backtest", help="replay past PRs (e.g. later-reverted ones): would SpecGuard have blocked them?")
+    s.add_argument("--reverted", type=int, default=20, help="how many reverted PRs to find (default 20)")
+    s.add_argument("--controls", type=int, default=None,
+                   help="never-reverted PRs from the same period to compare against (default: as many as reverted)")
+    s.add_argument("--commit", action="append", help="replay this commit/PR merge instead (repeatable)")
+    s.add_argument("--rev", default="HEAD", help="history to search (default HEAD)")
+    s.add_argument("--tests", action="store_true", help="also run impact-selected tests (needs the app's deps)")
+    s.add_argument("--seed", type=int, default=7)
+    s.add_argument("--name", help="title for the report")
+    s.add_argument("--url", help="repo web URL, to link commits (e.g. https://github.com/org/repo)")
+    s.add_argument("--format", choices=["md", "json"], default="md")
+    s.add_argument("--out")
+    s.set_defaults(fn=cmd_backtest)
 
     a = p.parse_args(argv)
     a.repo = os.path.abspath(a.repo)
