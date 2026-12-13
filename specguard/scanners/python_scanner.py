@@ -161,9 +161,12 @@ def _validation_error(stmts: list) -> str | None:
 def _effects(stmts: list) -> str:
     out = []
     for s in stmts:
-        if isinstance(s, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.Return)):
+        if isinstance(s, ast.AnnAssign):
+            # a type annotation is not behaviour: `x: Lifespan = f()` behaves like `x = f()`
+            out.append(f"{ast.unparse(s.target)} = {ast.unparse(s.value)}" if s.value is not None else "")
+        elif isinstance(s, (ast.Assign, ast.AugAssign, ast.Return)):
             out.append(ast.unparse(s))
-    return "; ".join(out)
+    return "; ".join(o for o in out if o)
 
 
 class _Ctx:

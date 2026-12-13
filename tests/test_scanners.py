@@ -204,3 +204,25 @@ def test_action_routes_and_one_new_route_do_not_relabel_a_file():
     idx2 = Index(scan_texts({"flaskr/blog.py": with_about}), DEFAULTS)
     old = {r.rule_id for r in idx.rules}
     assert old <= {r.rule_id for r in idx2.rules}, "existing rule ids must survive an added route"
+
+
+def test_type_annotations_are_not_behaviour():
+    a = "def f(lifespan):\n    if lifespan is None:\n        self.ctx: typing.Callable[[Any], Any] = Default(self)\n"
+    b = "def f(lifespan):\n    if lifespan is None:\n        self.ctx: Lifespan = Default(self)\n"
+    ra, rb = scan_python("r.py", a).rules, scan_python("r.py", b).rules
+    assert ra and [r.fingerprint for r in ra] == [r.fingerprint for r in rb]
+
+
+def test_route_paths_with_regex_characters_do_not_crash():
+    from specguard.model import Route
+    def m(p, u):
+        return bool(Route(method="GET", path=p, handler="h", file="f", line=1).regex().match(u))
+    assert m("/api/*", "/api/x/y") and m("/user/:id/:op?", "/user/1") and m("/user/:id/:op?", "/user/1/edit")
+    assert m("/a+b", "/a+b") and not m("/a+b", "/aab") and m("/(x)", "/(x)")
+
+
+def test_js_test_directories_are_tests_not_product():
+    from specguard.scanners import is_test_file
+    assert is_test_file("test/app.options.js") and is_test_file("packages/api/tests/x.ts")
+    assert is_test_file("src/a.spec.ts") and not is_test_file("lib/router/index.js")
+    assert not scan_js("test/app.js", "app.get('/users', function(req, res){ res.send(1) })").rules

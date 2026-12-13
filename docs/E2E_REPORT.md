@@ -18,7 +18,7 @@ Two public repositories SpecGuard had never seen, tested two ways:
 | Blocked real commits that were justified | **5/8** real contract changes; 3/8 noise (code moves), see below |
 | Speed | first scan of the app under 0.1s; `check` median 0.12s without tests, 0.5s with the impact-selected tests |
 | Tests run per PR (flaskr) | median 7 of 17 test functions, not all of them |
-| Unit tests | 71 passing (`python -m pytest -q tests`) |
+| Unit tests | 79 passing (`python -m pytest -q tests`) |
 
 ### The two regressions flaskr's own tests miss
 
@@ -164,7 +164,7 @@ Environment variables: `ANTHROPIC_API_KEY` (for `--llm`), `SPECGUARD_AUTHOR` (PR
 
 ```bash
 cd specguard
-python -m pytest -q tests                      # 71 unit and scenario tests, about 10s
+python -m pytest -q tests                      # 79 unit and scenario tests, about 10s
 
 python bench/benchmark.py                      # demo app: 13 regressions + 6 harmless PRs vs 2 baselines → docs/BENCHMARK.md
 
@@ -172,6 +172,13 @@ python bench/e2e_flaskr.py --out docs/E2E_FLASKR.md     # clones pallets/flask, 
 
 git clone https://github.com/nsidnev/fastapi-realworld-example-app /tmp/rw
 python bench/replay_history.py --repo /tmp/rw --commits 40 --out docs/E2E_REPLAY.md
+```
+
+**Backtest past PRs (reverted, or linked to incidents)**, see [backtest/README.md](backtest/README.md) for results on Starlette, httpx and Express:
+
+```bash
+specguard backtest --reverted 30 --controls 30 --out reverts.md          # finds reverted PRs in git history itself
+specguard backtest --commit <incident PR sha> --commit <sha> --out incidents.md
 ```
 
 **Try it on your own repository's history.** This is the most useful test before a design-partner call:
