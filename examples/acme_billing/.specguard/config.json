@@ -1,0 +1,26 @@
+{
+  "exclude": [
+    "**/node_modules/**",
+    "**/.venv/**",
+    "**/venv/**",
+    "**/dist/**",
+    "**/build/**",
+    "**/migrations/**",
+    "**/vendor/**",
+    "**/*.min.js",
+    "**/__pycache__/**"
+  ],
+  "fail_on": [
+    "violation",
+    "removed",
+    "test_failure",
+    "self_approval"
+  ],
+  "features": {},
+  "impact_depth": 2,
+  "js_test_command": "",
+  "llm_model": "claude-opus-5-5",
+  "max_file_kb": 512,
+  "python_test_command": "python -m pytest -q -p no:cacheprovider {tests}",
+  "require_independent_approval": true
+}

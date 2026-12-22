@@ -1,0 +1,761 @@
+{
+  "rules": {
+    "R-1a5b22f100": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "e0d117cda38db2aa",
+      "code": "if unit_price < 0: raise HTTPError(400, \"price cannot be negative\")",
+      "expected": "Rejects when `unit_price < 0`: raises HTTPError 400 'price cannot be negative'",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "e0d117cda38db2aa",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `unit_price < 0`: raises HTTPError 400 'price cannot be negative'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 15,
+      "note": "",
+      "observed": "Rejects when `unit_price < 0`: raises HTTPError 400 'price cannot be negative'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "create_invoice"
+    },
+    "R-1d446051a3": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "1af6d912bf8769da",
+      "code": "id: int = 0",
+      "expected": "Invoice.id: int = 0",
+      "feature": "invoice",
+      "file": "app/billing/models.py",
+      "fingerprint": "1af6d912bf8769da",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Invoice.id: int = 0"
+        }
+      ],
+      "kind": "field",
+      "known_bug": false,
+      "line": 5,
+      "note": "",
+      "observed": "Invoice.id: int = 0",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "Invoice"
+    },
+    "R-236cad68c3": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "e86098a90e4f5d0e",
+      "code": "refunded: float = 0.0",
+      "expected": "Invoice.refunded: float = 0.0",
+      "feature": "invoice",
+      "file": "app/billing/models.py",
+      "fingerprint": "e86098a90e4f5d0e",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Invoice.refunded: float = 0.0"
+        }
+      ],
+      "kind": "field",
+      "known_bug": false,
+      "line": 9,
+      "note": "",
+      "observed": "Invoice.refunded: float = 0.0",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "Invoice"
+    },
+    "R-2d8018eb97": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "1ded8d7019d335b7",
+      "code": "if \"@\" not in email: raise HTTPError(400, \"invalid email\")",
+      "expected": "Rejects when `'@' not in email`: raises HTTPError 400 'invalid email'",
+      "feature": "user",
+      "file": "app/users/accounts.py",
+      "fingerprint": "1ded8d7019d335b7",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `'@' not in email`: raises HTTPError 400 'invalid email'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 15,
+      "note": "",
+      "observed": "Rejects when `'@' not in email`: raises HTTPError 400 'invalid email'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "invite_user"
+    },
+    "R-37c35f1b06": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "9b4c991a4d6a5711",
+      "code": "if len(team) >= SEAT_LIMITS[plan]: raise HTTPError(402, \"seat limit reached, upgrade plan\")",
+      "expected": "Rejects when `len(team) >= SEAT_LIMITS[plan]`: raises HTTPError 402 'seat limit reached, upgrade plan'",
+      "feature": "user",
+      "file": "app/users/accounts.py",
+      "fingerprint": "9b4c991a4d6a5711",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `len(team) >= SEAT_LIMITS[plan]`: raises HTTPError 402 'seat limit reached, upgrade plan'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 13,
+      "note": "",
+      "observed": "Rejects when `len(team) >= SEAT_LIMITS[plan]`: raises HTTPError 402 'seat limit reached, upgrade plan'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "invite_user"
+    },
+    "R-3851a8cf8b": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "e6aab4371f39faf1",
+      "code": "amount: float = 0.0",
+      "expected": "Invoice.amount: float = 0.0",
+      "feature": "invoice",
+      "file": "app/billing/models.py",
+      "fingerprint": "e6aab4371f39faf1",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Invoice.amount: float = 0.0"
+        }
+      ],
+      "kind": "field",
+      "known_bug": false,
+      "line": 7,
+      "note": "",
+      "observed": "Invoice.amount: float = 0.0",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "Invoice"
+    },
+    "R-40818f8f46": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "8a12a315082a345f",
+      "code": "ENTERPRISE_THRESHOLD = 10_000",
+      "expected": "ENTERPRISE_THRESHOLD = 10000",
+      "feature": "pricing",
+      "file": "app/billing/pricing.py",
+      "fingerprint": "8a12a315082a345f",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "ENTERPRISE_THRESHOLD = 10000"
+        }
+      ],
+      "kind": "constant",
+      "known_bug": false,
+      "line": 4,
+      "note": "",
+      "observed": "ENTERPRISE_THRESHOLD = 10000",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "ENTERPRISE_THRESHOLD"
+    },
+    "R-4c330bd8bf": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "3d71fbccdada9169",
+      "code": "if plan == \"enterprise\" and total >= ENTERPRISE_THRESHOLD: discount = 0.15 elif seats >= 50: discount = 0.10",
+      "expected": "When `plan == 'enterprise' and total >= ENTERPRISE_THRESHOLD`: discount = 0.15",
+      "feature": "pricing",
+      "file": "app/billing/pricing.py",
+      "fingerprint": "3d71fbccdada9169",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "When `plan == 'enterprise' and total >= ENTERPRISE_THRESHOLD`: discount = 0.15"
+        }
+      ],
+      "kind": "branch",
+      "known_bug": false,
+      "line": 11,
+      "note": "",
+      "observed": "When `plan == 'enterprise' and total >= ENTERPRISE_THRESHOLD`: discount = 0.15",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "compute_discount"
+    },
+    "R-50fff3b695": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "c365ddf80f19e7d7",
+      "code": "if inv.status != \"draft\": raise HTTPError(409, \"only draft invoices can be paid\")",
+      "expected": "Rejects when `inv.status != 'draft'`: raises HTTPError 409 'only draft invoices can be paid'",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "c365ddf80f19e7d7",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `inv.status != 'draft'`: raises HTTPError 409 'only draft invoices can be paid'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 27,
+      "note": "",
+      "observed": "Rejects when `inv.status != 'draft'`: raises HTTPError 409 'only draft invoices can be paid'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "pay_invoice"
+    },
+    "R-659901d8be": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "0aa7a1933184d7a7",
+      "code": "if seats <= 0: raise HTTPError(400, \"seats must be positive\")",
+      "expected": "Rejects when `seats <= 0`: raises HTTPError 400 'seats must be positive'",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "0aa7a1933184d7a7",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `seats <= 0`: raises HTTPError 400 'seats must be positive'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 13,
+      "note": "",
+      "observed": "Rejects when `seats <= 0`: raises HTTPError 400 'seats must be positive'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "create_invoice"
+    },
+    "R-662c7f5d4b": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "507cb63b33995f48",
+      "code": "@router.post(\"\")",
+      "expected": "Exposes POST /invoices",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "507cb63b33995f48",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Exposes POST /invoices"
+        }
+      ],
+      "kind": "route",
+      "known_bug": false,
+      "line": 10,
+      "note": "",
+      "observed": "Exposes POST /invoices",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "create_invoice"
+    },
+    "R-76b365085a": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "a03ea025d807f51d",
+      "code": "if user.get(\"role\") not in roles: raise HTTPError(403, \"forbidden\")",
+      "expected": "Rejects when `user.get('role') not in roles`: raises HTTPError 403 'forbidden'",
+      "feature": "permission",
+      "file": "app/auth/permissions.py",
+      "fingerprint": "a03ea025d807f51d",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `user.get('role') not in roles`: raises HTTPError 403 'forbidden'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 12,
+      "note": "",
+      "observed": "Rejects when `user.get('role') not in roles`: raises HTTPError 403 'forbidden'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "require_role.deco.inner"
+    },
+    "R-7c088e65b0": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "16c2113ad144a6b5",
+      "code": "@router.post(\"/{invoice_id}/pay\")",
+      "expected": "Exposes POST /invoices/{invoice_id}/pay",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "16c2113ad144a6b5",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Exposes POST /invoices/{invoice_id}/pay"
+        }
+      ],
+      "kind": "route",
+      "known_bug": false,
+      "line": 23,
+      "note": "",
+      "observed": "Exposes POST /invoices/{invoice_id}/pay",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "pay_invoice"
+    },
+    "R-7c14d6e1e8": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "9c555e8100b9d13c",
+      "code": "if inv.status != \"paid\": raise HTTPError(409, \"only paid invoices can be refunded\")",
+      "expected": "Rejects when `inv.status != 'paid'`: raises HTTPError 409 'only paid invoices can be refunded'",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "9c555e8100b9d13c",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `inv.status != 'paid'`: raises HTTPError 409 'only paid invoices can be refunded'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 37,
+      "note": "",
+      "observed": "Rejects when `inv.status != 'paid'`: raises HTTPError 409 'only paid invoices can be refunded'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "refund_invoice"
+    },
+    "R-a147971d33": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "12bde5fc420e1336",
+      "code": "ROLES = (\"owner\", \"billing_admin\", \"member\")",
+      "expected": "ROLES = ('owner', 'billing_admin', 'member')",
+      "feature": "permission",
+      "file": "app/auth/permissions.py",
+      "fingerprint": "12bde5fc420e1336",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "ROLES = ('owner', 'billing_admin', 'member')"
+        }
+      ],
+      "kind": "constant",
+      "known_bug": false,
+      "line": 5,
+      "note": "",
+      "observed": "ROLES = ('owner', 'billing_admin', 'member')",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "ROLES"
+    },
+    "R-aeb5eaa401": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "fcb0d03afb385a00",
+      "code": "elif seats >= 50: discount = 0.10",
+      "expected": "When `seats >= 50`: discount = 0.1",
+      "feature": "pricing",
+      "file": "app/billing/pricing.py",
+      "fingerprint": "fcb0d03afb385a00",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "When `seats >= 50`: discount = 0.1"
+        }
+      ],
+      "kind": "branch",
+      "known_bug": false,
+      "line": 13,
+      "note": "",
+      "observed": "When `seats >= 50`: discount = 0.1",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "compute_discount"
+    },
+    "R-bd597a9815": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "584f69ebc014c460",
+      "code": "customer: str = \"\"",
+      "expected": "Invoice.customer: str = ''",
+      "feature": "invoice",
+      "file": "app/billing/models.py",
+      "fingerprint": "584f69ebc014c460",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Invoice.customer: str = ''"
+        }
+      ],
+      "kind": "field",
+      "known_bug": false,
+      "line": 6,
+      "note": "",
+      "observed": "Invoice.customer: str = ''",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "Invoice"
+    },
+    "R-bf2aa12cf3": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "cebdf4e9d9e4de79",
+      "code": "@require_role(\"owner\", \"billing_admin\")",
+      "expected": "Requires require_role('owner', 'billing_admin')",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "cebdf4e9d9e4de79",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Requires require_role('owner', 'billing_admin')"
+        }
+      ],
+      "kind": "permission",
+      "known_bug": false,
+      "line": 24,
+      "note": "",
+      "observed": "Requires require_role('owner', 'billing_admin')",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "pay_invoice"
+    },
+    "R-d3a73686a6": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "81e1ff7c87e62dac",
+      "code": "SEAT_LIMITS = {\"starter\": 5, \"pro\": 50, \"enterprise\": 10_000}",
+      "expected": "SEAT_LIMITS = {'starter': 5, 'pro': 50, 'enterprise': 10000}",
+      "feature": "user",
+      "file": "app/users/accounts.py",
+      "fingerprint": "81e1ff7c87e62dac",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "SEAT_LIMITS = {'starter': 5, 'pro': 50, 'enterprise': 10000}"
+        }
+      ],
+      "kind": "constant",
+      "known_bug": false,
+      "line": 5,
+      "note": "",
+      "observed": "SEAT_LIMITS = {'starter': 5, 'pro': 50, 'enterprise': 10000}",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "SEAT_LIMITS"
+    },
+    "R-d8a23f632d": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "4fe89105061c8fb3",
+      "code": "status: str = \"draft\"",
+      "expected": "Invoice.status: str = 'draft'",
+      "feature": "invoice",
+      "file": "app/billing/models.py",
+      "fingerprint": "4fe89105061c8fb3",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Invoice.status: str = 'draft'"
+        }
+      ],
+      "kind": "field",
+      "known_bug": false,
+      "line": 8,
+      "note": "",
+      "observed": "Invoice.status: str = 'draft'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "Invoice"
+    },
+    "R-d8a665661b": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "4c47a2ca0cb891dd",
+      "code": "EU_VAT = {\"DE\": 0.19, \"FR\": 0.20, \"NL\": 0.21}",
+      "expected": "EU_VAT = {'DE': 0.19, 'FR': 0.2, 'NL': 0.21}",
+      "feature": "pricing",
+      "file": "app/billing/pricing.py",
+      "fingerprint": "4c47a2ca0cb891dd",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "EU_VAT = {'DE': 0.19, 'FR': 0.2, 'NL': 0.21}"
+        }
+      ],
+      "kind": "constant",
+      "known_bug": false,
+      "line": 5,
+      "note": "",
+      "observed": "EU_VAT = {'DE': 0.19, 'FR': 0.2, 'NL': 0.21}",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "EU_VAT"
+    },
+    "R-dd37609249": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "98250286db92ccc3",
+      "code": "MAX_DISCOUNT = 0.30",
+      "expected": "MAX_DISCOUNT = 0.3",
+      "feature": "pricing",
+      "file": "app/billing/pricing.py",
+      "fingerprint": "98250286db92ccc3",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "MAX_DISCOUNT = 0.3"
+        }
+      ],
+      "kind": "constant",
+      "known_bug": false,
+      "line": 3,
+      "note": "",
+      "observed": "MAX_DISCOUNT = 0.3",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "MAX_DISCOUNT"
+    },
+    "R-e1282ab895": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "cebdf4e9d9e4de79",
+      "code": "@require_role(\"owner\", \"billing_admin\")",
+      "expected": "Requires require_role('owner', 'billing_admin')",
+      "feature": "user",
+      "file": "app/users/accounts.py",
+      "fingerprint": "cebdf4e9d9e4de79",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Requires require_role('owner', 'billing_admin')"
+        }
+      ],
+      "kind": "permission",
+      "known_bug": false,
+      "line": 10,
+      "note": "",
+      "observed": "Requires require_role('owner', 'billing_admin')",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "invite_user"
+    },
+    "R-e2e8de1368": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "d3c59ab2a7dd3f44",
+      "code": "@router.post(\"/invite\")",
+      "expected": "Exposes POST /users/invite",
+      "feature": "user",
+      "file": "app/users/accounts.py",
+      "fingerprint": "d3c59ab2a7dd3f44",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Exposes POST /users/invite"
+        }
+      ],
+      "kind": "route",
+      "known_bug": false,
+      "line": 9,
+      "note": "",
+      "observed": "Exposes POST /users/invite",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "invite_user"
+    },
+    "R-ebfa5341d8": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "870dafe0f4a17aad",
+      "code": "@router.post(\"/{invoice_id}/refund\")",
+      "expected": "Exposes POST /invoices/{invoice_id}/refund",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "870dafe0f4a17aad",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Exposes POST /invoices/{invoice_id}/refund"
+        }
+      ],
+      "kind": "route",
+      "known_bug": false,
+      "line": 33,
+      "note": "",
+      "observed": "Exposes POST /invoices/{invoice_id}/refund",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "refund_invoice"
+    },
+    "R-f43d026fc2": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "cebdf4e9d9e4de79",
+      "code": "@require_role(\"owner\", \"billing_admin\")",
+      "expected": "Requires require_role('owner', 'billing_admin')",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "cebdf4e9d9e4de79",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Requires require_role('owner', 'billing_admin')"
+        }
+      ],
+      "kind": "permission",
+      "known_bug": false,
+      "line": 11,
+      "note": "",
+      "observed": "Requires require_role('owner', 'billing_admin')",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "create_invoice"
+    },
+    "R-f4932cfbfd": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "195261bd66e9f5d6",
+      "code": "@require_role(\"owner\")",
+      "expected": "Requires require_role('owner')",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "195261bd66e9f5d6",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Requires require_role('owner')"
+        }
+      ],
+      "kind": "permission",
+      "known_bug": false,
+      "line": 34,
+      "note": "",
+      "observed": "Requires require_role('owner')",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "refund_invoice"
+    },
+    "R-ff5c8a4a0e": {
+      "approved_at": "2026-12-13T05:37:27+00:00",
+      "approved_by": "spec-owner-demo",
+      "approved_commit": null,
+      "approved_fingerprint": "b1600567cde5c727",
+      "code": "if amount > inv.amount - inv.refunded: raise HTTPError(400, \"refund exceeds remaining balance\")",
+      "expected": "Rejects when `amount > inv.amount - inv.refunded`: raises HTTPError 400 'refund exceeds remaining balance'",
+      "feature": "invoice",
+      "file": "app/billing/invoices.py",
+      "fingerprint": "b1600567cde5c727",
+      "history": [
+        {
+          "action": "approved",
+          "at": "2026-12-13T05:37:27+00:00",
+          "by": "spec-owner-demo",
+          "expected": "Rejects when `amount > inv.amount - inv.refunded`: raises HTTPError 400 'refund exceeds remaining balance'"
+        }
+      ],
+      "kind": "guard",
+      "known_bug": false,
+      "line": 39,
+      "note": "",
+      "observed": "Rejects when `amount > inv.amount - inv.refunded`: raises HTTPError 400 'refund exceeds remaining balance'",
+      "source": "extracted",
+      "status": "approved",
+      "symbol": "refund_invoice"
+    }
+  },
+  "schema": 1
+}
