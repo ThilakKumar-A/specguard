@@ -463,7 +463,7 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
 
     # screens on the preview build
     sopts = {**(cfg.get("screens") or {}), **(screen_opts or {})}
-    _check_screens(repo, report, base_spec, head_spec, changes, preview_url, sopts)
+    _check_screens(repo, report, base_spec, head_spec, changes, preview_url, sopts, cfg)
 
     fail_on = set(cfg.get("fail_on") or BLOCKING_DEFAULT)
     if sopts.get("blocking", True):
@@ -491,7 +491,7 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
     return report
 
 
-def _check_screens(repo, report, base_spec, head_spec, changes, preview_url, opts) -> None:
+def _check_screens(repo, report, base_spec, head_spec, changes, preview_url, opts, cfg=None) -> None:
     sc = {"results": [], "skipped": [], "warnings": [], "changes": {"added": [], "removed": [], "changed": []},
           "preview_url": preview_url, "driver": None, "mode": opts.get("mode", "changed")}
     report["screens"] = sc
@@ -508,7 +508,8 @@ def _check_screens(repo, report, base_spec, head_spec, changes, preview_url, opt
         sc["warnings"].append(f"The spec lists {len(head_screens)} screen(s), but no preview URL was given, so "
                               "screens were not checked. Pass `--preview-url` (the `preview-url` input of the Action).")
         return
-    paths = {p for _, old, new in changes for p in (old, new)}
+    from .graph import _excluded
+    paths = {p for _, old, new in changes for p in (old, new) if not _excluded(p, cfg or {})}
     changed_names = set(sc["changes"]["added"]) | set(sc["changes"]["changed"])
     sel = screenmod.select(head_screens, paths, sc["mode"], changed_names)
     chosen = {s["name"] for s, _ in sel}

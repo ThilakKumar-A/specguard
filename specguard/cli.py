@@ -24,21 +24,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      # SpecGuard is not on PyPI yet: install from the repository (private repo: use a token or vendor it)
-      - run: pip install "git+https://github.com/ThilakKumar-A/specguard"
-      - run: pip install -r requirements.txt || true
-      - name: Check approved behaviour
-        env:
-          SPECGUARD_AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: specguard check --base origin/${{ github.base_ref }} --out specguard.md
-      - name: Comment on PR
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh pr comment ${{ github.event.pull_request.number }} --edit-last --body-file specguard.md || gh pr comment ${{ github.event.pull_request.number }} --body-file specguard.md
+      - uses: ThilakKumar-A/specguard@main
+        # To also check screens, give the PR's preview build (see docs/SCREENS.md for Vercel and Netlify):
+        # with:
+        #   preview-url: https://my-app-git-${{ github.head_ref }}-my-team.vercel.app
 """
 
 

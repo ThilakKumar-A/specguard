@@ -283,6 +283,14 @@ def test_code_change_breaks_rule_and_screen_together(demo):
     assert "approved behaviour is broken" in md and "How to resolve:" in md
 
 
+def test_build_leftovers_do_not_pick_screens(demo):
+    with_screens(demo)
+    demo.write("app/billing/node_modules/lib.js", "x = 1")    # untracked, not in .gitignore, but excluded
+    with demo_site(demo.path) as preview:
+        rep, _ = run_check(demo, preview)
+    assert rep["screens"]["results"] == [] and rep["verdict"] == "pass"
+
+
 def test_backend_only_change_checks_only_linked_screens(demo):
     with_screens(demo)
     demo.replace("app/billing/pricing.py", '"DE": 0.19', '"DE": 0.16')

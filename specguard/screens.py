@@ -638,12 +638,16 @@ def to_markdown(sc: dict) -> list[str]:
     broken = [r for r in res if r["status"] == "broken"]
     errors = [r for r in res if r["status"] == "error"]
     ok = [r for r in res if r["status"] == "match"]
+    def n_match(n):
+        return f"{n} matches spec" if n == 1 else f"{n} match spec"
     if broken:
-        title = f"🔴 Screens on the preview build: {len(broken)} broken, {len(ok)} match spec"
+        title = f"🔴 Screens on the preview build: {len(broken)} broken" + (f", {n_match(len(ok))}" if ok else "")
     elif errors:
-        title = f"🟠 Screens on the preview build: {len(errors)} could not be checked, {len(ok)} match spec"
+        title = f"🟠 Screens on the preview build: {len(errors)} could not be checked" + (
+            f", {n_match(len(ok))}" if ok else "")
     elif ok:
-        title = f"🟢 Screens on the preview build: all {len(ok)} match spec"
+        title = "🟢 Screens on the preview build: " + ("the 1 checked screen matches spec" if len(ok) == 1
+                                                       else f"all {len(ok)} match spec")
     else:
         title = "🖥️ Screens"
     lines = ["", f"### {title}", ""]
@@ -662,7 +666,7 @@ def to_markdown(sc: dict) -> list[str]:
         for r in broken + errors + ok:
             what = "<br>".join(_esc(p) for p in r.get("problems", [])) or ""
             lines.append(f"| {_esc(r['name'])} | [`{_esc(r['path'])}`]({r['url']}) | {icon[r['status']]} | "
-                         f"{what} | {_esc(r.get('reason'))} |")
+                         f"{what} | {str(r.get('reason') or '').replace('|', '&#124;')} |")
     if skipped:
         lines += ["", f"<sub>Not checked (no changed file linked to them): {', '.join(_esc(n) for n in skipped)}</sub>"]
     if broken:

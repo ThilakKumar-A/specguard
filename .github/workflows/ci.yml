@@ -1,0 +1,107 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[dev,screens]"
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m pytest -q -rs
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build twine
+      - run: python -m build && python -m twine check --strict dist/*
+      - name: Install the wheel in a clean venv and run it
+        run: |
+          python -m venv /tmp/v
+          /tmp/v/bin/pip install "$(ls dist/*.whl)[screens]"
+          /tmp/v/bin/specguard --version
+          /tmp/v/bin/specguard screens --help > /dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  e2e-screens:
+    # The whole flow with a real browser: 7 pull requests on the demo app, each checked on its own preview build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[screens]" pytest
+      - run: python -m playwright install --with-deps chromium
+      - run: cd /tmp && python "$GITHUB_WORKSPACE/bench/e2e_screens.py" --driver playwright --out "$GITHUB_WORKSPACE/e2e-screens.md"
+      - if: always()
+        run: cat e2e-screens.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screens-report
+          path: e2e-screens.md
+
+  action:
+    # Runs this repo's GitHub Action (uses: ./) on a breaking PR and a harmless PR of the demo app
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: "Pricing button renamed"
+            expect: fail
+          - scenario: "Harmless: new button colour"
+            expect: pass
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build the demo PR and start its preview
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          python bench/e2e_screens.py --prepare /tmp/demo --scenario "$SCENARIO"
+          cd /tmp/demo && nohup python -m app.site --port 8000 > /tmp/site.log 2>&1 &
+      - id: sg
+        uses: ./
+        continue-on-error: true
+        with:
+          working-directory: /tmp/demo
+          base: main
+          preview-url: http://127.0.0.1:8000
+          preview-wait: "30"
+          comment: "false"
+      - name: Check the verdict
+        env:
+          GOT: ${{ steps.sg.outputs.verdict }}
+          WANT: ${{ matrix.expect }}
+        run: |
+          report="$RUNNER_TEMP/specguard/specguard.md"
+          cat "$report"
+          if [ -z "$GOT" ]; then   # outputs of a failed composite step can be empty: read the report
+            case "$(head -n 1 "$report")" in "❌"*) GOT=fail ;; "⚠️"*) GOT=review ;; "✅"*) GOT=pass ;; esac
+          fi
+          echo "SpecGuard said: $GOT (expected $WANT), step outcome: ${{ steps.sg.outcome }}"
+          test "$GOT" = "$WANT"
+          if [ "$WANT" = "fail" ]; then test "${{ steps.sg.outcome }}" = "failure"; else test "${{ steps.sg.outcome }}" = "success"; fi
