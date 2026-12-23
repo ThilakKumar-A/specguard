@@ -251,4 +251,17 @@ def to_markdown(spec: dict) -> str:
             exp = exp.replace("|", "\\|")
             lines.append(f"| {icon.get(e['status'], '')} | `{rid}` {e['kind']} | {exp} | "
                          f"`{e['file']}:{e['line']}` {e['symbol']} | {e.get('approved_by') or ''} |")
+    screens = [s for s in spec.get("screens") or [] if isinstance(s, dict)]
+    if screens:
+        lines += ["", "## Screens", "", "| Screen | Page | Must show | Must not show |", "|---|---|---|---|"]
+        for s in screens:
+            exp = s.get("expect", {})
+            must = [f"title \"{exp['title']}\"" ] if exp.get("title") else []
+            must += [f"\"{t}\"" for t in exp.get("text", [])]
+            must += [f"button \"{t}\"" for t in exp.get("buttons", [])]
+            must += [f"link \"{t}\"" for t in exp.get("links", [])]
+            must += [f"`{t}`" for t in exp.get("elements", [])]
+            absent = [f"\"{t}\"" for t in exp.get("absent_text", [])]
+            cell = lambda xs: ", ".join(xs).replace("|", "\\|")
+            lines.append(f"| {s.get('name')} | `{s.get('path')}` | {cell(must)} | {cell(absent)} |")
     return "\n".join(lines) + "\n"

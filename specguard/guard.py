@@ -16,7 +16,7 @@ import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
 
-from . import gitutil, spec as specmod
+from . import gitutil, screens as screenmod, spec as specmod
 from .config import SPEC_FILE
 from .graph import Index, build_index, scan_texts
 from .scanners import is_test_file, language_of
@@ -198,7 +198,13 @@ def run_tests(repo: str, cfg: dict, test_ids: list[str], idx: Index, timeout: in
     return {"results": results, "log": out_log}
 
 
-def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool = True) -> dict:
+def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool = True,
+          preview_url: str | None = None, screen_opts: dict | None = None) -> dict:
+    """Check the PR. With ``preview_url``, also open the screens listed in the spec on that preview build.
+
+    ``screen_opts`` overrides ``cfg["screens"]`` (mode, driver, timeout_s, wait_s) and may add
+    ``headers`` (sent to the preview, e.g. a Vercel protection bypass) and ``screenshots`` (folder).
+    """
     if not gitutil.is_repo(repo):
         raise SystemExit("specguard check: not a git repository")
     mb = gitutil.merge_base(repo, gitutil.resolve(repo, base))
@@ -455,12 +461,22 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
         report["findings"].append({"category": "test_failure", "severity": "blocking", "rule_id": None,
                                    "test": t, "detail": f"Impacted test {tests['results'][t]}."})
 
+    # screens on the preview build
+    sopts = {**(cfg.get("screens") or {}), **(screen_opts or {})}
+    _check_screens(repo, report, base_spec, head_spec, changes, preview_url, sopts)
+
     fail_on = set(cfg.get("fail_on") or BLOCKING_DEFAULT)
+    if sopts.get("blocking", True):
+        fail_on.add("screen_broken")
+    if sopts.get("unreachable_blocks", False):
+        fail_on.add("screen_error")
     blocking = [f for f in report["findings"] if f["category"] in fail_on or f["category"] == "spec_invalid"
                 or f["category"] == "spec_tampered"]
+    sc = report["screens"]
     report["verdict"] = "fail" if blocking else (
         "review" if any(f["category"] == "at_risk" and f.get("test_status") != "passing" for f in report["findings"])
-        or report["new_behaviors"] else "pass")
+        or report["new_behaviors"] or any(sc["changes"].values())
+        or any(r["status"] != "match" for r in sc["results"]) else "pass")
     cats: dict[str, int] = {}
     for f in report["findings"]:
         cats[f["category"]] = cats.get(f["category"], 0) + 1
@@ -468,8 +484,46 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
                          "blind_spots": len(report["blind_spots"]), "cosmetic_files": len(report["cosmetic_files"]),
                          "tests_selected": len(selected), "tests_total": tests["total"],
                          "tests_failed": len(failed), "approved_rules": len(truth),
-                         "features_impacted": sorted({f.get("feature") for f in report["findings"] if f.get("feature")})}
+                         "features_impacted": sorted({f.get("feature") for f in report["findings"] if f.get("feature")}),
+                         "screens_checked": len(sc["results"]),
+                         "screens_broken": sum(r["status"] == "broken" for r in sc["results"]),
+                         "screens_unchecked": sum(r["status"] == "error" for r in sc["results"])}
     return report
+
+
+def _check_screens(repo, report, base_spec, head_spec, changes, preview_url, opts) -> None:
+    sc = {"results": [], "skipped": [], "warnings": [], "changes": {"added": [], "removed": [], "changed": []},
+          "preview_url": preview_url, "driver": None, "mode": opts.get("mode", "changed")}
+    report["screens"] = sc
+    head_screens = screenmod.get(head_spec)
+    errs = screenmod.validate(head_spec.get("screens"))
+    if errs:
+        report["findings"].append(_finding("spec_invalid", "blocking", detail="Screens: " + "; ".join(errs)))
+        return
+    base_screens = [s for s in screenmod.get(base_spec) if isinstance(s, dict)]
+    sc["changes"] = screenmod.spec_changes(base_screens, head_screens)
+    if not head_screens:
+        return
+    if not preview_url:
+        sc["warnings"].append(f"The spec lists {len(head_screens)} screen(s), but no preview URL was given, so "
+                              "screens were not checked. Pass `--preview-url` (the `preview-url` input of the Action).")
+        return
+    paths = {p for _, old, new in changes for p in (old, new)}
+    changed_names = set(sc["changes"]["added"]) | set(sc["changes"]["changed"])
+    sel = screenmod.select(head_screens, paths, sc["mode"], changed_names)
+    chosen = {s["name"] for s, _ in sel}
+    sc["skipped"] = [s["name"] for s in head_screens if s["name"] not in chosen]
+    out = screenmod.run(sel, preview_url, opts.get("driver", "auto"), opts.get("headers"),
+                        opts.get("timeout_s", 30), opts.get("wait_s", 0), opts.get("screenshots"))
+    sc["results"], sc["driver"] = out["results"], out["driver"]
+    sc["warnings"] += out["warnings"]
+    for r in sc["results"]:
+        if r["status"] == "broken":
+            report["findings"].append({"category": "screen_broken", "severity": "blocking", "rule_id": None,
+                                       "screen": r["name"], "path": r["path"], "detail": "; ".join(r["problems"])})
+        elif r["status"] == "error":
+            report["findings"].append({"category": "screen_error", "severity": "review", "rule_id": None,
+                                       "screen": r["name"], "path": r["path"], "detail": "; ".join(r["problems"])})
 
 
 # ------------------------------------------------------------------------------- rendering
@@ -488,10 +542,20 @@ def to_markdown(rep: dict) -> str:
     elif v == "pass" and risky:
         head = f"✅ **SpecGuard: no approved behaviour broken** ({len(risky)} touched rule(s) verified by their tests)"
     s = rep["summary"]
+    sc = rep.get("screens") or {}
+    code_broken = any(f["category"] in ("violation", "removed", "test_failure", "self_approval", "spec_tampered",
+                                         "spec_invalid") for f in rep["findings"])
+    if v == "fail" and not code_broken and s.get("screens_broken"):
+        head = "❌ **SpecGuard: a screen no longer matches the spec**"
+    elif v == "review" and not risky and not rep["new_behaviors"] and s.get("screens_unchecked"):
+        head = "⚠️ **SpecGuard: screens could not be checked on the preview build**"
+    elif v == "review" and not risky and not rep["new_behaviors"] and any((sc.get("changes") or {}).values()):
+        head = "⚠️ **SpecGuard: screen expectations changed, spec review needed**"
     lines = [head, ""]
     lines.append(f"Checked against **{s['approved_rules']}** approved rules · features impacted: "
                  f"{', '.join(s['features_impacted']) or 'none'} · impact-selected tests: {s['tests_selected']}/{s['tests_total']}"
-                 + (f" · failed: {s['tests_failed']}" if rep["tests"].get("results") else " (not run)"))
+                 + (f" · failed: {s['tests_failed']}" if rep["tests"].get("results") else " (not run)")
+                 + (f" · screens checked: {s['screens_checked']}" if s.get("screens_checked") else ""))
     for w in rep.get("warnings", []):
         lines += ["", f"> ⚠️ {w}"]
     groups = [("violation", "🔴 Approved behaviour changed"), ("removed", "🔴 Approved behaviour removed"),
@@ -527,6 +591,8 @@ def to_markdown(rep: dict) -> str:
         lines += [f"- `{f['rule_id']}` {f.get('feature')}: {_md_escape(f.get('expected'))} — {f['detail']}"
                   for f in verified]
         lines += ["", "</details>"]
+    lines += screenmod.to_markdown(sc)
+    lines += screenmod.changes_markdown(sc.get("changes") or {"added": [], "removed": [], "changed": []})
     if rep["new_behaviors"]:
         lines += ["", f"### 🆕 New behaviour needing spec review ({len(rep['new_behaviors'])})", ""]
         for n in rep["new_behaviors"]:
@@ -542,7 +608,7 @@ def to_markdown(rep: dict) -> str:
     if rep["cosmetic_files"]:
         lines += ["", f"<sub>Ignored {len(rep['cosmetic_files'])} file(s) with formatting/comment-only changes: "
                       f"{', '.join(rep['cosmetic_files'][:10])}</sub>"]
-    if v == "fail":
+    if v == "fail" and code_broken:
         lines += ["", "**How to resolve:** fix the code so it matches the approved rule, or, if the change is "
                       "intended, ask a spec owner to run `specguard approve --rule <id>` and commit "
                       "`.specguard/spec.json` to this PR."]

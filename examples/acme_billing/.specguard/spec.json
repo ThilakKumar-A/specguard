@@ -1,5 +1,25 @@
 {
   "rules": {
+    "R-08041e60ab": {
+      "approved_at": null,
+      "approved_by": null,
+      "approved_commit": null,
+      "approved_fingerprint": null,
+      "code": "if path == \"/pricing\": return 200, render(\"pricing.html\", title=\"Pricing\", starter_seats=SEAT_LIMITS[\"starter\"], pro_seats=SEAT_LIMITS[\"pro\"])",
+      "expected": null,
+      "feature": "site",
+      "file": "app/site.py",
+      "fingerprint": "fc55746439b157a7",
+      "history": [],
+      "kind": "branch",
+      "known_bug": false,
+      "line": 41,
+      "note": "",
+      "observed": "When `path == '/pricing'`: return (200, render('pricing.html', title='Pricing', starter_seats=SEAT_LIMITS['starter'], pro_seats=SEAT_LIMITS['pro']))",
+      "source": "extracted",
+      "status": "proposed",
+      "symbol": "page_for"
+    },
     "R-1a5b22f100": {
       "approved_at": "2026-12-13T05:37:27+00:00",
       "approved_by": "spec-owner-demo",
@@ -378,6 +398,26 @@
       "status": "approved",
       "symbol": "refund_invoice"
     },
+    "R-988838725d": {
+      "approved_at": null,
+      "approved_by": null,
+      "approved_commit": null,
+      "approved_fingerprint": null,
+      "code": "SAMPLE_INVOICE = {\"id\": 7, \"customer\": \"Globex GmbH\", \"plan\": \"pro\", \"seats\": 10, \"unit_price\": 100, \"country\": \"DE\", \"status\": \"Paid\"}",
+      "expected": null,
+      "feature": "site",
+      "file": "app/site.py",
+      "fingerprint": "aff49c5b55f5f4f8",
+      "history": [],
+      "kind": "constant",
+      "known_bug": false,
+      "line": 22,
+      "note": "",
+      "observed": "SAMPLE_INVOICE = {'id': 7, 'customer': 'Globex GmbH', 'plan': 'pro', 'seats': 10, 'unit_price': 100, 'country': 'DE', 'status': 'Paid'}",
+      "source": "extracted",
+      "status": "proposed",
+      "symbol": "SAMPLE_INVOICE"
+    },
     "R-a147971d33": {
       "approved_at": "2026-12-13T05:37:27+00:00",
       "approved_by": "spec-owner-demo",
@@ -648,6 +688,26 @@
       "status": "approved",
       "symbol": "invite_user"
     },
+    "R-e47a5870ca": {
+      "approved_at": null,
+      "approved_by": null,
+      "approved_commit": null,
+      "approved_fingerprint": null,
+      "code": "if path == \"/\": return 200, render(\"home.html\", title=\"Acme Billing\")",
+      "expected": null,
+      "feature": "site",
+      "file": "app/site.py",
+      "fingerprint": "9d368f4abd81595e",
+      "history": [],
+      "kind": "branch",
+      "known_bug": false,
+      "line": 39,
+      "note": "",
+      "observed": "When `path == '/'`: return (200, render('home.html', title='Acme Billing'))",
+      "source": "extracted",
+      "status": "proposed",
+      "symbol": "page_for"
+    },
     "R-ebfa5341d8": {
       "approved_at": "2026-12-13T05:37:27+00:00",
       "approved_by": "spec-owner-demo",
@@ -757,5 +817,75 @@
       "symbol": "refund_invoice"
     }
   },
-  "schema": 1
+  "schema": 1,
+  "screens": [
+    {
+      "expect": {
+        "links": [
+          "See plans and pricing"
+        ],
+        "text": [
+          "Acme Billing"
+        ],
+        "title": "Acme Billing"
+      },
+      "files": [
+        "app/templates/home.html",
+        "app/templates/layout.html"
+      ],
+      "name": "Home",
+      "path": "/"
+    },
+    {
+      "expect": {
+        "absent_text": [
+          "Page not found"
+        ],
+        "buttons": [
+          "Refund"
+        ],
+        "text": [
+          "Total: $1,190.00",
+          "Paid"
+        ],
+        "title": "Invoice #7"
+      },
+      "files": [
+        "app/templates/invoice.html",
+        "app/templates/layout.html",
+        "app/billing/**",
+        "app/site.py"
+      ],
+      "name": "Invoice",
+      "path": "/invoices/7"
+    },
+    {
+      "expect": {
+        "buttons": [
+          "Upgrade to Pro"
+        ],
+        "elements": [
+          "#plans",
+          "form[action='/checkout']"
+        ],
+        "links": [
+          "Contact sales"
+        ],
+        "text": [
+          "Starter",
+          "Up to 50 seats",
+          "Enterprise"
+        ],
+        "title": "Pricing"
+      },
+      "files": [
+        "app/templates/pricing.html",
+        "app/templates/layout.html",
+        "app/users/accounts.py",
+        "app/site.py"
+      ],
+      "name": "Pricing",
+      "path": "/pricing"
+    }
+  ]
 }

@@ -184,16 +184,107 @@ def cmd_review(a):
     serve(a.repo, a.port, who)
 
 
+def _headers(a) -> dict:
+    """Extra request headers for the preview (e.g. a Vercel protection bypass). Never printed."""
+    raw = list(getattr(a, "preview_header", None) or [])
+    raw += [h for h in os.environ.get("SPECGUARD_PREVIEW_HEADERS", "").splitlines() if h.strip()]
+    out = {}
+    for h in raw:
+        if ":" not in h:
+            sys.exit("specguard: --preview-header must look like 'Name: value'")
+        k, v = h.split(":", 1)
+        out[k.strip()] = v.strip()
+    return out
+
+
+def _screen_opts(a) -> dict:
+    o = {"headers": _headers(a)}
+    for key, attr in (("mode", "screens"), ("driver", "screen_driver"), ("wait_s", "preview_wait"),
+                      ("timeout_s", "screen_timeout"), ("screenshots", "screenshots")):
+        v = getattr(a, attr, None)
+        if v is not None:
+            o[key] = v
+    return o
+
+
 def cmd_check(a):
     from .guard import check, to_markdown
     cfg = load_config(a.repo)
-    rep = check(a.repo, a.base, cfg, author=a.author, run=not a.no_tests)
+    preview = a.preview_url or os.environ.get("SPECGUARD_PREVIEW_URL") or None
+    rep = check(a.repo, a.base, cfg, author=a.author, run=not a.no_tests, preview_url=preview,
+                screen_opts=_screen_opts(a))
     text = json.dumps(rep, indent=2, default=list) if a.format == "json" else to_markdown(rep)
     if a.out:
         with open(a.out, "w", encoding="utf-8") as f:
             f.write(text)
     print(text)
     sys.exit(1 if rep["verdict"] == "fail" else 0)
+
+
+def cmd_screens(a):
+    from . import screens as sm
+    sp = specmod.load(a.repo)
+    screens = sm.get(sp)
+    if a.action == "list":
+        errs = sm.validate(sp.get("screens"))
+        if not screens:
+            print("No screens in the spec yet. Add one: specguard screens add --name 'Pricing' --path /pricing "
+                  "--text 'Pro plan' --button 'Upgrade'")
+        for s in screens:
+            exp = s.get("expect", {})
+            n = sum(len(v) if isinstance(v, list) else 1 for v in exp.values())
+            files = ", ".join(s.get("files") or []) or "(checked on every PR)"
+            print(f"{s.get('name')}  {s.get('path')}  {n} expectation(s)  files: {files}")
+        for e in errs:
+            print(f"  ! {e}", file=sys.stderr)
+        sys.exit(1 if errs else 0)
+    if a.action == "add":
+        exp = {k: v for k, v in (("text", a.text), ("buttons", a.button), ("links", a.link), ("elements", a.element),
+                                 ("absent_text", a.absent)) if v}
+        if a.title:
+            exp["title"] = a.title
+        if a.status:
+            exp["status"] = a.status
+        new = {"name": a.name, "path": a.path, "expect": exp}
+        if a.file:
+            new["files"] = a.file
+        if a.wait_for:
+            new["wait_for"] = a.wait_for
+        others = [s for s in screens if s.get("name") != a.name]
+        replaced = len(others) != len(screens)
+        try:
+            sm.ensure_valid(others + [new])
+        except sm.ScreenSpecError as e:
+            sys.exit(f"specguard: {e}")
+        sp["screens"] = sorted(others + [new], key=lambda s: s["name"])
+        specmod.save(a.repo, sp)
+        print(f"{'updated' if replaced else 'added'} screen '{a.name}' → {SPEC_FILE}. Commit it so pull requests check it.")
+        return
+    if a.action == "remove":
+        keep = [s for s in screens if s.get("name") != a.name]
+        if len(keep) == len(screens):
+            sys.exit(f"specguard: no screen named '{a.name}'")
+        sp["screens"] = keep
+        specmod.save(a.repo, sp)
+        print(f"removed screen '{a.name}'")
+        return
+    # check
+    try:
+        sm.ensure_valid(sp.get("screens"))
+    except sm.ScreenSpecError as e:
+        sys.exit(f"specguard: {e}")
+    chosen = [s for s in screens if not a.name or s["name"] in a.name]
+    if not chosen:
+        sys.exit("specguard: no screens to check")
+    cfg = load_config(a.repo)["screens"]
+    o = {**cfg, **_screen_opts(a)}
+    out = sm.run([(s, "checked by hand") for s in chosen], a.url, o.get("driver", "auto"), o.get("headers"),
+                 o.get("timeout_s", 30), o.get("wait_s", 0), o.get("screenshots"))
+    if a.format == "json":
+        print(json.dumps(out, indent=2))
+    else:
+        print("\n".join(sm.to_markdown(out)).strip())
+    sys.exit(1 if any(r["status"] != "match" for r in out["results"]) else 0)
 
 
 def cmd_triage(a):
@@ -274,6 +365,16 @@ def cmd_backtest(a):
         print(out)
 
 
+def _screen_args(s):
+    s.add_argument("--screen-driver", choices=["auto", "playwright", "http"], default=None,
+                   help="auto (default): a real browser if installed, else HTML only")
+    s.add_argument("--preview-header", action="append", metavar="'NAME: VALUE'",
+                   help="extra header for the preview (or $SPECGUARD_PREVIEW_HEADERS, one per line)")
+    s.add_argument("--preview-wait", type=float, default=None, help="seconds to wait for the preview to come up")
+    s.add_argument("--screen-timeout", type=float, default=None, help="seconds per page (default 30)")
+    s.add_argument("--screenshots", default=None, help="folder for screenshots of broken screens")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="specguard", description="Approved-behaviour regression guard for PRs")
     p.add_argument("--version", action="version", version=__version__)
@@ -326,7 +427,38 @@ def main(argv=None):
     s.add_argument("--author")
     s.add_argument("--format", choices=["md", "json"], default="md")
     s.add_argument("--out")
+    _screen_args(s)
+    s.add_argument("--preview-url", help="preview build of this PR (also $SPECGUARD_PREVIEW_URL); "
+                                         "screens in the spec are checked on it")
+    s.add_argument("--screens", choices=["changed", "all", "none"], default=None,
+                   help="which screens to check (default: changed = screens linked to changed files)")
     s.set_defaults(fn=cmd_check)
+    s = sub.add_parser("screens", help="list, add, remove or check the screens in the spec")
+    ssub = s.add_subparsers(dest="action", required=True)
+    x = ssub.add_parser("list", help="show the screens in the spec")
+    x.set_defaults(fn=cmd_screens)
+    x = ssub.add_parser("add", help="add or replace a screen")
+    x.add_argument("--name", required=True)
+    x.add_argument("--path", required=True, help="URL path, e.g. /pricing")
+    x.add_argument("--file", action="append", help="glob of a source file that draws this screen (repeatable)")
+    x.add_argument("--text", action="append", help="text that must be visible (repeatable)")
+    x.add_argument("--button", action="append", help="button label that must be visible (repeatable)")
+    x.add_argument("--link", action="append", help="link label that must be visible (repeatable)")
+    x.add_argument("--element", action="append", help="CSS selector that must be visible (repeatable)")
+    x.add_argument("--absent", action="append", help="text that must NOT be visible (repeatable)")
+    x.add_argument("--title", help="text the page title must contain")
+    x.add_argument("--status", type=int, help="expected HTTP status")
+    x.add_argument("--wait-for", help="CSS selector to wait for before checking")
+    x.set_defaults(fn=cmd_screens)
+    x = ssub.add_parser("remove", help="remove a screen")
+    x.add_argument("--name", required=True)
+    x.set_defaults(fn=cmd_screens)
+    x = ssub.add_parser("check", help="check screens against any running app, e.g. http://localhost:3000")
+    x.add_argument("--url", required=True)
+    x.add_argument("--name", action="append", help="only this screen (repeatable)")
+    x.add_argument("--format", choices=["md", "json"], default="md")
+    _screen_args(x)
+    x.set_defaults(fn=cmd_screens)
     s = sub.add_parser("triage", help="map an issue to features and draft a fix plan")
     g = s.add_mutually_exclusive_group(required=True)
     g.add_argument("--issue", help="Jira issue JSON file")
