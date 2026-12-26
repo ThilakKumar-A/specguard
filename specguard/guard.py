@@ -200,6 +200,22 @@ def run_tests(repo: str, cfg: dict, test_ids: list[str], idx: Index, timeout: in
     return {"results": results, "log": out_log}
 
 
+NEAR_LINES = 15      # a rule this close to an edited line of its function is "at risk"
+SMALL_FUNCTION = 40  # in a function this short, any edit puts its rules at risk
+
+
+def _near_change(sym, head_rule, entry, hunks) -> bool:
+    """Is an unchanged rule close enough to the edit to need a second look?
+
+    In a 1,000-line function (Parse Server's buildWhereClause) one edited line used to mark all
+    of its 50 rules "at risk"."""
+    if sym.end - sym.start <= SMALL_FUNCTION:
+        return True
+    file = head_rule.file if head_rule else entry["file"]
+    line = head_rule.line if head_rule else entry.get("line") or 0
+    return any(a - NEAR_LINES <= line <= b + NEAR_LINES for a, b in hunks.get(file, []))
+
+
 def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool = True,
           preview_url: str | None = None, screen_opts: dict | None = None) -> dict:
     """Check the PR. With ``preview_url``, also open the screens listed in the spec on that preview build.
@@ -272,6 +288,7 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
         cands = sym_by_qual.get(e["symbol"], [])
         return cands[0].key if len(cands) == 1 else None
 
+    hunks = gitutil.changed_lines(repo, mb)
     touched_rules = {}
     for rid, e in truth.items():
         if e["file"] not in changed_paths and not any(
@@ -326,7 +343,8 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
             touched_rules[rid] = f
             continue
         key = anchor_key(e)
-        if key and key in diff["modified"] and e.get("kind") in ("guard", "branch", "llm"):
+        if key and key in diff["modified"] and e.get("kind") in ("guard", "branch", "llm") \
+                and _near_change(head_idx.symbols[key], head_rules.get(rid), e, hunks):
             f = _finding("at_risk", "review", rid, e, distance=0,
                          detail="Code around this approved rule changed; the rule itself still holds statically.")
             report["findings"].append(f)

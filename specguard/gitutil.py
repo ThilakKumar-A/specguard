@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 
 
@@ -87,6 +88,22 @@ def changed_files(repo: str, base: str) -> list[tuple[str, str, str]]:
     for f in git(repo, "ls-files", "--others", "--exclude-standard", "-z").split("\x00"):
         if f:
             res.append(("A", f, f))
+    return res
+
+
+def changed_lines(repo: str, base: str) -> dict[str, list[tuple[int, int]]]:
+    """new_path -> [(first, last)] line ranges of the working tree that differ from `base`."""
+    out = git(repo, "diff", "-U0", "-M", "--no-color", base, check=False) or ""
+    res: dict[str, list[tuple[int, int]]] = {}
+    cur = None
+    for line in out.splitlines():
+        if line.startswith("+++ "):
+            cur = line[6:] if line.startswith("+++ b/") else None
+        elif line.startswith("@@") and cur:
+            m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", line)
+            if m:
+                start, n = int(m.group(1)), int(m.group(2) or 1)
+                res.setdefault(cur, []).append((start, start + max(n, 1) - 1))
     return res
 
 

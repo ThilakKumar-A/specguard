@@ -234,3 +234,17 @@ def test_if_at_the_end_of_a_file_does_not_crash():
     # Outline server/mcp/tools/fetch.ts crashed the first version of the branch-only rule change
     assert scan_file("a.ts", "function f(a) {\n  return a;\n}\nif (x)").errors == []
     assert scan_file("b.ts", "if (x)") is not None
+
+
+def test_edit_far_away_in_a_long_function_does_not_flag_every_rule(tmp_path):
+    from tests.conftest import make_repo
+    from specguard.guard import check
+    body = "\n".join(f"    if a == {i}:\n        raise ValueError('v{i}')" for i in range(40))
+    r = make_repo(tmp_path / "big", {"app/q.py": f"def build(a, b):\n{body}\n    return b\n"})
+    r.init_spec()
+    r.commit("spec")
+    r.git("checkout", "-qb", "pr")
+    r.replace("app/q.py", "    return b\n", "    return b + 1\n")
+    rep = check(r.path, "main", r.cfg, author="dev", run=False)
+    flagged = [f for f in rep["findings"] if f["category"] == "at_risk"]
+    assert 0 < len(flagged) <= 10          # only rules within 15 lines of the edit, not all 40
