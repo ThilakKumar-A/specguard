@@ -150,3 +150,39 @@ def test_django_view_in_a_nested_project_folder_is_found():
         "netbox/dcim/views.py": "class SiteListView:\n    pass\n",
     })
     assert [r.handler for r in idx.routes] == ["netbox/dcim/views.py::SiteListView"]
+
+
+def test_ts_function_with_multiline_parameters_keeps_its_rules():
+    # Actual: Prettier splits long signatures; their rules were dropped (1,961 -> 3,031 rules once fixed)
+    src = '''export async function verifyPassword(
+  password: unknown,
+  hash: unknown,
+): Promise<boolean> {
+  if (!isValidPassword(password) || typeof hash !== 'string') return false;
+  return true;
+}
+
+export function limits(
+  user: { plan: string },
+  onDone: (err: Error | null) => void,
+): { max: number } {
+  if (user.plan === 'free') {
+    throw new Error('upgrade');
+  }
+  return { max: 10 };
+}
+
+class Store {
+  write(
+    key: string,
+    cb: (e: Error) => void,
+  ): void {
+    if (key === '') { throw new Error('empty'); }
+  }
+}
+'''
+    res = scan_file("src/accounts/password.ts", src)
+    by_sym = {(r.symbol, r.kind) for r in res.rules}
+    assert ("verifyPassword", "branch") in by_sym
+    assert ("limits", "guard") in by_sym
+    assert ("Store.write", "guard") in by_sym

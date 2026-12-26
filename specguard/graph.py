@@ -64,6 +64,19 @@ COMMON_METHODS = {
     "from", "isArray", "now", "toISOString", "getTime", "flatMap", "flat", "fill", "size", "length",
 }
 
+# language built-ins: a component or helper with the same name (Actual has a React `Error`) must
+# not become the callee of every `throw new Error(...)`
+BUILTIN_CALLS = {
+    "Error", "TypeError", "RangeError", "SyntaxError", "Object", "Array", "String", "Number", "Boolean",
+    "Promise", "Date", "Map", "Set", "WeakMap", "WeakSet", "RegExp", "Symbol", "BigInt", "JSON", "Math",
+    "parseInt", "parseFloat", "isNaN", "isFinite", "setTimeout", "setInterval", "clearTimeout",
+    "clearInterval", "require", "fetch", "describe", "it", "expect", "URL", "URLSearchParams", "Buffer",
+    "len", "str", "int", "float", "bool", "dict", "list", "set", "tuple", "print", "isinstance",
+    "issubclass", "getattr", "setattr", "hasattr", "super", "range", "open", "sorted", "min", "max",
+    "sum", "any", "all", "map", "filter", "zip", "enumerate", "repr", "type", "iter", "next", "abs",
+    "round", "format", "vars", "id", "hash", "callable", "Exception", "ValueError", "KeyError",
+}
+
 
 def feature_from_path(path: str) -> str:
     parts = re.sub(r"\.[^./]+$", "", path).split("/")
@@ -156,7 +169,10 @@ class Index:
         for c in s.plain_calls:
             cands = [k for k in self.by_name.get(c, []) if kinds.get(k) != "method"]
             same = [k for k in cands if k.startswith(s.file + "::")]
-            out.update(same or (cands if len(cands) <= AMBIGUOUS else []))
+            if c in BUILTIN_CALLS:     # `new Error(...)`, `len(x)`: the app's own Error only if defined here
+                out.update(same)
+            else:
+                out.update(same or (cands if len(cands) <= AMBIGUOUS else []))
         cls = s.qualname.rsplit(".", 1)[0] + "." if "." in s.qualname else None
         for c in s.self_calls:
             cands = self.by_name.get(c, [])

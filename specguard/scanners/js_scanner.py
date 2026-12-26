@@ -82,11 +82,11 @@ def normalize(src: str) -> str:
 FUNC_PATTERNS = [
     re.compile(r"(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\("),
     re.compile(r"(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:async\s+)?"
-               r"(?:function\b[^(]*\(|\([^)]*\)\s*(?::[^=\n]+)?=>|[A-Za-z_$][\w$]*\s*=>)"),
+               r"(?:function\b[^(]*\(|\((?:[^()]|\([^()]*\))*\)\s*(?::[^=\n]+)?=>|[A-Za-z_$][\w$]*\s*=>)"),
 ]
 CLASS_RE = re.compile(r"(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)[^{]*\{")
 METHOD_RE = re.compile(r"(?m)^[ \t]*(?:(?:public|private|protected|static|async|readonly|override)\s+)*"
-                       r"([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::[^{;]+)?\{")
+                       r"([A-Za-z_$][\w$]*)\s*\((?:[^()]|\([^()]*\))*\)\s*(?::[^{;]+)?\{")
 ROUTE_RE = re.compile(r"\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete|all)\s*\(\s*(['\"`])(/[^'\"`]*)\3")
 CONST_RE = re.compile(r"(?m)^[ \t]*(?:export\s+)?const\s+([A-Z][A-Z0-9_]+)\s*(?::[^=\n]+)?=\s*([^;\n]+)")
 TEST_CASE_RE = re.compile(r"\b(?:it|test)(?:\.only|\.skip)?\s*\(\s*(['\"`])((?:\\.|(?!\1).)*)\1")
@@ -128,9 +128,26 @@ def scan_js(path: str, text: str) -> ScanResult:
             paren = nocom.find("(", m.start())
             end = match_close(code, paren, "(", ")")
             spans.append((m.start(), end, m.group(2), "test"))
-    for pat in FUNC_PATTERNS:
+    def decl_end(paren: int) -> int:
+        # `function f(\n  a: string,\n): Promise<T> {`: the body starts after the parameter list,
+        # which Prettier splits over lines in most TypeScript code
+        pclose = match_close(code, paren, "(", ")")
+        m2 = re.compile(r"\{|;").search(code, pclose)
+        if not m2 or m2.group(0) == ";":                  # overload signature or declaration
+            return m2.start() if m2 else len(code) - 1
+        end = match_close(code, m2.start())
+        if ":" in code[pclose:m2.start()]:                # `): { ok: boolean } {`: braces of the return type
+            nxt = re.compile(r"\S").search(code, end + 1)
+            if nxt and code[nxt.start()] == "{":
+                return match_close(code, nxt.start())
+        return end
+
+    for i, pat in enumerate(FUNC_PATTERNS):
         for m in pat.finditer(code):
-            spans.append((m.start(), body_end(m.end()), m.group(1), "function"))
+            if i == 0 or code[m.end() - 1] == "(":       # `function f(` / `const f = function (`
+                spans.append((m.start(), decl_end(m.end() - 1), m.group(1), "function"))
+            else:
+                spans.append((m.start(), body_end(m.end()), m.group(1), "function"))
     for m in CLASS_RE.finditer(code):
         cend = match_close(code, m.end() - 1)
         spans.append((m.start(), cend, m.group(1), "class"))
