@@ -248,3 +248,23 @@ def test_edit_far_away_in_a_long_function_does_not_flag_every_rule(tmp_path):
     rep = check(r.path, "main", r.cfg, author="dev", run=False)
     flagged = [f for f in rep["findings"] if f["category"] == "at_risk"]
     assert 0 < len(flagged) <= 10          # only rules within 15 lines of the edit, not all 40
+
+
+def test_ts_return_type_with_braces_is_not_the_body():
+    # Outline server/services/websockets.ts: `): Promise<{ user: User; expiresAt?: Date }> {`
+    src = """async function authenticate(
+  socket: SocketWithAuth
+): Promise<{ user: User; expiresAt?: Date }> {
+  if (!accessToken) {
+    throw AuthenticationError("No access token");
+  }
+  return { user };
+}
+function shape(a: number): { ok: boolean } | null {
+  if (a > 1) { throw new Error('big'); }
+  return null;
+}
+export function f(a: string): void;
+"""
+    syms = {(r.symbol, r.kind) for r in scan_file("ws.ts", src).rules}
+    assert ("authenticate", "guard") in syms and ("shape", "guard") in syms

@@ -160,18 +160,31 @@ def scan_js(path: str, text: str) -> ScanResult:
             end = match_close(code, paren, "(", ")")
             spans.append((m.start(), end, m.group(2), "test"))
     def decl_end(paren: int) -> int:
-        # `function f(\n  a: string,\n): Promise<T> {`: the body starts after the parameter list,
-        # which Prettier splits over lines in most TypeScript code
+        # `function f(\n  a: string,\n): Promise<{ ok: boolean }> {`: the body is the first block after
+        # the parameter list that is not part of the return type (inside <...>, or followed by
+        # another block, `|`, `&`, `[` or `>`). Prettier splits long signatures in most TS code.
         pclose = match_close(code, paren, "(", ")")
-        m2 = re.compile(r"\{|;").search(code, pclose)
-        if not m2 or m2.group(0) == ";":                  # overload signature or declaration
-            return m2.start() if m2 else len(code) - 1
-        end = match_close(code, m2.start())
-        if ":" in code[pclose:m2.start()]:                # `): { ok: boolean } {`: braces of the return type
-            nxt = re.compile(r"\S").search(code, end + 1)
-            if nxt and code[nxt.start()] == "{":
-                return match_close(code, nxt.start())
-        return end
+        i, angle, n = pclose + 1, 0, len(code)
+        while i < n:
+            ch = code[i]
+            if ch == "=" and code[i + 1:i + 2] == ">":
+                i += 2
+                continue
+            if ch == "<":
+                angle += 1
+            elif ch == ">":
+                angle = max(0, angle - 1)
+            elif ch == ";" and angle == 0:                 # overload signature or declaration
+                return i
+            elif ch == "{":
+                end = match_close(code, i)
+                nxt = re.compile(r"\S").search(code, end + 1)
+                if angle > 0 or (":" in code[pclose:i] and nxt and code[nxt.start()] in "{|&[>"):
+                    i = end + 1
+                    continue
+                return end
+            i += 1
+        return n - 1
 
     for i, pat in enumerate(FUNC_PATTERNS):
         for m in pat.finditer(code):
