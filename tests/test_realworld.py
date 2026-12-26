@@ -186,3 +186,17 @@ class Store {
     assert ("verifyPassword", "branch") in by_sym
     assert ("limits", "guard") in by_sym
     assert ("Store.write", "guard") in by_sym
+
+
+def test_js_rule_is_the_branch_itself_not_everything_nested_in_it():
+    # Parse Server: a big `if` block with a throw somewhere inside became one "Rejects when" rule
+    # holding the whole block, so any edit inside it was reported as a changed guard
+    src = '''function f(a, keys) {
+  if (a.length > 0) {
+    if (a.x) { throw new Error('nested'); }
+    total = keys.map(c => { if (c) { throw new Error('y'); } return c; });
+  }
+}'''
+    rules = {(r.kind, r.statement) for r in scan_file("f.js", src).rules}
+    assert ("branch", "When `a.length > 0`: if (a.x) {…} total = keys.map(c => {…});") in rules
+    assert ("guard", "Rejects when `a.x`: throw new Error('nested');") in rules

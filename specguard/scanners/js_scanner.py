@@ -95,6 +95,35 @@ REJECT_RE = re.compile(r"\bthrow\b|\.status\s*\(\s*4\d\d|sendStatus\s*\(\s*4\d\d
 CONST_CMP_RE = re.compile(r"(===?|!==?|<=?|>=?)\s*(-?\d|['\"`]|[A-Z][A-Z0-9_]{2,})|(-?\d+(\.\d+)?|['\"`][^'\"`]*['\"`])\s*(===?|!==?|<=?|>=?)")
 
 
+def _top_level(code: str, nocom: str, start: int, end: int) -> tuple[str, str]:
+    """The statements directly inside a block, with nested blocks shown as `{…}`.
+
+    Like the Python scanner, a rule is the condition and what the branch itself does: a `throw`
+    or assignment deep inside a loop or an inner `if` belongs to that inner rule, so editing it
+    does not also change every enclosing rule.
+    """
+    c_out, n_out, depth = [], [], 0
+    outer = code[start] == "{"
+    for i in range(start, end + 1):
+        ch = code[i]
+        if ch == "{":
+            depth += 1
+            if depth == (2 if outer else 1):
+                c_out.append("{…}")
+                n_out.append("{…}")
+            if depth > (1 if outer else 0):
+                continue
+        elif ch == "}":
+            depth -= 1
+            if depth >= (1 if outer else 0):
+                continue
+        elif depth > (1 if outer else 0):
+            continue
+        c_out.append(ch)
+        n_out.append(nocom[i])
+    return "".join(c_out), "".join(n_out)
+
+
 def _line(text: str, off: int) -> int:
     return text.count("\n", 0, off) + 1
 
@@ -239,7 +268,7 @@ def scan_js(path: str, text: str) -> ScanResult:
         else:
             nl = re.compile(r";|\n").search(code, rest)
             cend = nl.start() if nl else len(code) - 1
-        conseq_code, conseq = code[rest:cend + 1], nocom[rest:cend + 1]
+        conseq_code, conseq = _top_level(code, nocom, rest, cend)
         snippet = text[m.start():cend + 1]
         if REJECT_RE.search(conseq_code):
             outcome = " ".join(conseq.strip("{} \n").split())[:120]
