@@ -88,3 +88,65 @@ def test_pr_comment_stays_under_github_limit():
     md = to_markdown(rep)
     assert len(md) < MAX_MD_CHARS + 500
     assert md.count("| `R-") == MAX_ROWS and "1970 more" in md
+
+
+def test_django_urlconf_and_drf_router_routes():
+    # Healthchecks and NetBox had 0 routes before: Django URLconfs were not read
+    files = {
+        "hc/front/urls.py": '''
+from django.urls import include, path
+from hc.front import views
+from . import api_views
+
+check_urls = [
+    path("details/", views.details, name="hc-details"),
+    path("pings/<int:n>/", views.ping_details, name="hc-ping-details"),
+]
+urlpatterns = [
+    path("checks/<uuid:code>/", include(check_urls)),
+    path("", views.index, name="hc-index"),
+    path("docs/", views.DocsView.as_view(), name="hc-docs"),
+    path("admin/", admin.site.urls),
+]
+router.register("devices", api_views.DeviceViewSet)
+''',
+        "hc/front/views.py": '''
+def details(request, code):
+    if not request.user.is_authenticated:
+        raise PermissionDenied()
+def ping_details(request, code, n):
+    return n
+def index(request):
+    return 1
+class DocsView:
+    def get(self, request):
+        return 1
+''',
+        "hc/front/api_views.py": "class DeviceViewSet:\n    pass\n",
+        "hc/front/tests/test_details.py": '''
+def test_details(client):
+    client.get("/checks/0b0e1c9e-0000-0000-0000-000000000000/details/")
+''',
+    }
+    idx = _idx(files)
+    got = {(r.path, r.handler) for r in idx.routes}
+    assert ("/checks/<uuid:code>/details/", "hc/front/views.py::details") in got
+    assert ("/checks/<uuid:code>/pings/<int:n>/", "hc/front/views.py::ping_details") in got
+    assert ("/", "hc/front/views.py::index") in got
+    assert ("/docs/", "hc/front/views.py::DocsView") in got
+    assert ("/devices/", "hc/front/api_views.py::DeviceViewSet") in got
+    assert not any(r.path.startswith("/admin") for r in idx.routes)
+    test = next(t for t in idx.tests.values() if t["name"] == "test_details")
+    assert "hc/front/views.py::details" in test["covers"]
+    stmts = {r.statement for r in idx.rules if r.kind == "route"}
+    assert "Exposes /checks/<uuid:code>/details/ -> details" in stmts
+
+
+def test_django_view_in_a_nested_project_folder_is_found():
+    # NetBox keeps its apps under netbox/, but imports them as `dcim.views`
+    idx = _idx({
+        "netbox/dcim/urls.py": "from django.urls import path\nfrom dcim import views\n"
+                               "urlpatterns = [path('sites/', views.SiteListView.as_view())]\n",
+        "netbox/dcim/views.py": "class SiteListView:\n    pass\n",
+    })
+    assert [r.handler for r in idx.routes] == ["netbox/dcim/views.py::SiteListView"]

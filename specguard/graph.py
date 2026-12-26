@@ -95,6 +95,19 @@ class Index:
         for s in scan.symbols:
             if not s.is_test and s.kind != "class":
                 self.by_name[s.name].append(s.key)
+        # Django and DRF routes name their view by import path, so the file can be a guess
+        # ('dcim/views.py' for 'netbox/dcim/views.py'): match it on the end of the path.
+        by_suffix = defaultdict(list)
+        for k in self.symbols:
+            f, q = k.split("::", 1)
+            by_suffix[q].append(k)
+        for r in self.routes:
+            if r.handler not in self.symbols and "::" in r.handler:
+                f, q = r.handler.split("::", 1)
+                hits = [k for k in by_suffix.get(q, []) if k.split("::", 1)[0].endswith("/" + f)
+                        or k.split("::", 1)[0] == f or k.split("::", 1)[0].endswith(f.replace(".py", "/__init__.py"))]
+                if len(hits) == 1:
+                    r.handler = hits[0]
         self.route_feature = {}
         # a file's helpers and constants follow the majority of its route handlers. Unlabelled routes
         # ("/", "/create") vote for the file's own path feature, so one new route can't relabel a file.
