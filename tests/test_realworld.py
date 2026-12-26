@@ -200,3 +200,31 @@ def test_js_rule_is_the_branch_itself_not_everything_nested_in_it():
     rules = {(r.kind, r.statement) for r in scan_file("f.js", src).rules}
     assert ("branch", "When `a.length > 0`: if (a.x) {…} total = keys.map(c => {…});") in rules
     assert ("guard", "Rejects when `a.x`: throw new Error('nested');") in rules
+
+
+def test_upgrade_that_changes_fingerprints_is_not_blamed_on_the_pr(demo):
+    # A spec approved with an older SpecGuard: its fingerprints no longer match the base branch.
+    # A PR that touches the file but not the rule must not be blocked for it.
+    import json
+    from specguard.guard import check
+    demo.git("checkout", "-q", "main")
+    spec = json.loads(demo.read(".specguard/spec.json"))
+    target = next(rid for rid, e in spec["rules"].items()
+                  if e["status"] == "approved" and e["kind"] == "guard" and e["file"].endswith(".py"))
+    spec["rules"][target]["approved_fingerprint"] = "0" * 16       # as if made by an older scanner
+    spec["scanner"] = 1
+    demo.write(".specguard/spec.json", json.dumps(spec, indent=2))
+    demo.commit("old spec")
+    demo.git("checkout", "-qB", "pr")
+    rel = spec["rules"][target]["file"]
+    demo.write(rel, demo.read(rel) + "\n\ndef _new_helper():\n    return 1\n")
+    rep = check(demo.path, "main", demo.cfg, author="dev", run=False)
+    assert not [x for x in rep["findings"] if x.get("rule_id") == target and x["severity"] == "blocking"]
+    assert any("older SpecGuard" in w for w in rep["warnings"])
+
+
+def test_real_violation_still_blocks_after_the_stale_check(demo):
+    from specguard.guard import check
+    demo.replace("app/users/accounts.py", '"pro": 50', '"pro": 500')
+    rep = check(demo.path, "main", demo.cfg, author="dev", run=False)
+    assert rep["verdict"] == "fail" and not rep["warnings"]

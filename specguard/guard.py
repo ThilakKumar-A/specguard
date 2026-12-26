@@ -15,10 +15,12 @@ import shlex
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
+from collections import defaultdict
 
 from . import gitutil, screens as screenmod, spec as specmod
 from .config import SPEC_FILE
 from .graph import Index, build_index, scan_texts
+from .model import sha
 from .scanners import is_test_file, language_of
 
 BLOCKING_DEFAULT = ("violation", "removed", "test_failure", "self_approval")
@@ -245,6 +247,18 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
     head_rules = {}
     for r in head_idx.rules:
         head_rules.setdefault(r.rule_id, r)
+    # the base side scans only the changed files, so its feature labels (part of a rule id) can
+    # differ from a full scan: match base rules on the approved rule's own feature instead
+    base_by_anchor = defaultdict(list)
+    for r in base_idx.rules:
+        base_by_anchor[(r.file, r.symbol, r.kind)].append(r)
+
+    def base_rule(rid, e):
+        for r in base_by_anchor.get((e["file"], e["symbol"], e["kind"]), []):
+            if "R-" + sha(f"{e.get('feature')}|{r.symbol}|{r.kind}|{r.subject}|{r.ordinal}", 10) == rid:
+                return r
+        return None
+    stale = []        # approved rules that already disagreed with the code on the base branch
     base_rule_ids = {r.rule_id for r in base_idx.rules}
     changed_paths = {old for _, old, _ in code_changes} | {new for _, _, new in code_changes}
     sym_by_qual = {}
@@ -270,6 +284,23 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
         else:
             hr = head_rules.get(rid)
             cur_fp = hr.fingerprint if hr else None
+            # Blame the PR only for what it changed. If the base branch already disagreed with the
+            # approval (spec made by an older SpecGuard, or code merged without re-approval), the
+            # same difference shows up here without this PR having caused it.
+            if e["file"] in base_files and e.get("approved_fingerprint"):
+                br = base_rule(rid, e)
+                base_fp = br.fingerprint if br else None
+                if base_fp != e["approved_fingerprint"]:
+                    stale.append(rid)
+                    if cur_fp == base_fp:
+                        continue
+                    f = _finding("at_risk", "review", rid, e, distance=0, observed=head_rules[rid].statement
+                                 if rid in head_rules else None,
+                                 detail="Changed in this PR, but this rule was already out of date on the base "
+                                        "branch; re-approve it with `specguard scan` and `specguard approve`.")
+                    report["findings"].append(f)
+                    touched_rules[rid] = f
+                    continue
         if cur_fp is None:
             if h_spec is None:
                 f = _finding("removal_approved", "info", rid, e, detail="Rule removed from code and spec in this PR.")
@@ -301,6 +332,14 @@ def check(repo: str, base: str, cfg: dict, author: str | None = None, run: bool 
             report["findings"].append(f)
             touched_rules[rid] = f
 
+    if stale:
+        made_by = base_spec.get("scanner", 1)
+        why = (f"the spec was made by an older SpecGuard (rule format {made_by}, now {specmod.SCANNER})"
+               if made_by != specmod.SCANNER else "the code changed after these rules were approved")
+        report["warnings"].append(
+            f"{len(stale)} approved rule(s) in the changed files no longer matched the code on the base branch, "
+            f"because {why}. They were not counted against this PR. Run `specguard scan` on the base branch, "
+            f"re-approve, and commit .specguard/spec.json.")
     # indirect impact through callers and constant users
     edges = {k: set(v) for k, v in head_idx.callers.items()}
     for c, users in _constant_users(head_idx).items():

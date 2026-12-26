@@ -27,6 +27,11 @@ def now() -> str:
     return _dt.datetime.now(_dt.timezone.utc).replace(microsecond=0).isoformat()
 
 
+# Bump when a scanner change alters rule ids or fingerprints. `check` then knows that approved
+# rules which no longer match the base branch were changed by the upgrade, not by the PR.
+SCANNER = 2
+
+
 def empty() -> dict:
     return {"schema": SCHEMA, "rules": {}}
 
@@ -75,6 +80,7 @@ def _hist(rule: dict, action: str, by: str = "specguard", **extra) -> None:
 def merge_scan(spec: dict, index: Index, commit: str = "") -> dict:
     """Fold a fresh scan into the spec without ever silently changing approved behaviour."""
     rules = spec["rules"]
+    spec["scanner"] = SCANNER     # which rule extraction made these fingerprints (see guard.check)
     seen = set()
     changes = {"new": 0, "drifted": 0, "missing": 0, "restored": 0}
     for r in index.rules:
