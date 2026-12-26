@@ -16,6 +16,8 @@ KEYWORDS = {"if", "for", "while", "switch", "catch", "function", "return", "type
             "await", "async", "else", "do", "try", "constructor", "super", "import", "require"}
 TEST_RE = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?$)|(^|/)(__tests__|tests?|spec|e2e|cypress)/")
 STR_RE = re.compile(r"""(['"`])((?:\\.|(?!\1)[^\\])*)\1""", re.S)
+# group 1: this./super. call, group 2: other object's method, group 3: name
+CALL_RE = re.compile(r"(?:(\bthis|\bsuper)\s*(?:\?\.|\.)\s*|(\?\.|\.)\s*)?(?<![\w$])([A-Za-z_$][\w$]*)\s*\(")
 IDENT_RE = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 
 
@@ -80,17 +82,48 @@ def normalize(src: str) -> str:
 FUNC_PATTERNS = [
     re.compile(r"(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*([A-Za-z_$][\w$]*)\s*(?:<[^>]*>)?\s*\("),
     re.compile(r"(?:export\s+)?(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:async\s+)?"
-               r"(?:function\b[^(]*\(|\([^)]*\)\s*(?::[^=\n]+)?=>|[A-Za-z_$][\w$]*\s*=>)"),
+               r"(?:function\b[^(]*\(|\((?:[^()]|\([^()]*\))*\)\s*(?::[^=\n]+)?=>|[A-Za-z_$][\w$]*\s*=>)"),
 ]
 CLASS_RE = re.compile(r"(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+([A-Za-z_$][\w$]*)[^{]*\{")
 METHOD_RE = re.compile(r"(?m)^[ \t]*(?:(?:public|private|protected|static|async|readonly|override)\s+)*"
-                       r"([A-Za-z_$][\w$]*)\s*\([^)]*\)\s*(?::[^{;]+)?\{")
+                       r"([A-Za-z_$][\w$]*)\s*\((?:[^()]|\([^()]*\))*\)\s*(?::[^{;]+)?\{")
 ROUTE_RE = re.compile(r"\b([A-Za-z_$][\w$]*)\.(get|post|put|patch|delete|all)\s*\(\s*(['\"`])(/[^'\"`]*)\3")
 CONST_RE = re.compile(r"(?m)^[ \t]*(?:export\s+)?const\s+([A-Z][A-Z0-9_]+)\s*(?::[^=\n]+)?=\s*([^;\n]+)")
 TEST_CASE_RE = re.compile(r"\b(?:it|test)(?:\.only|\.skip)?\s*\(\s*(['\"`])((?:\\.|(?!\1).)*)\1")
 PERM_RE = re.compile(r"\b(\w*(?:[Rr]ole|[Pp]ermission|[Aa]uthori[sz]e|[Ss]cope)\w*)\s*\(([^)]*)\)")
 REJECT_RE = re.compile(r"\bthrow\b|\.status\s*\(\s*4\d\d|sendStatus\s*\(\s*4\d\d|\bstatus\s*:\s*4\d\d")
 CONST_CMP_RE = re.compile(r"(===?|!==?|<=?|>=?)\s*(-?\d|['\"`]|[A-Z][A-Z0-9_]{2,})|(-?\d+(\.\d+)?|['\"`][^'\"`]*['\"`])\s*(===?|!==?|<=?|>=?)")
+
+
+def _top_level(code: str, nocom: str, start: int, end: int) -> tuple[str, str]:
+    """The statements directly inside a block, with nested blocks shown as `{…}`.
+
+    Like the Python scanner, a rule is the condition and what the branch itself does: a `throw`
+    or assignment deep inside a loop or an inner `if` belongs to that inner rule, so editing it
+    does not also change every enclosing rule.
+    """
+    if start >= len(code) or end < start:         # `if (x)` at the very end of a file
+        return "", ""
+    c_out, n_out, depth = [], [], 0
+    outer = code[start] == "{"
+    for i in range(start, end + 1):
+        ch = code[i]
+        if ch == "{":
+            depth += 1
+            if depth == (2 if outer else 1):
+                c_out.append("{…}")
+                n_out.append("{…}")
+            if depth > (1 if outer else 0):
+                continue
+        elif ch == "}":
+            depth -= 1
+            if depth >= (1 if outer else 0):
+                continue
+        elif depth > (1 if outer else 0):
+            continue
+        c_out.append(ch)
+        n_out.append(nocom[i])
+    return "".join(c_out), "".join(n_out)
 
 
 def _line(text: str, off: int) -> int:
@@ -126,9 +159,39 @@ def scan_js(path: str, text: str) -> ScanResult:
             paren = nocom.find("(", m.start())
             end = match_close(code, paren, "(", ")")
             spans.append((m.start(), end, m.group(2), "test"))
-    for pat in FUNC_PATTERNS:
+    def decl_end(paren: int) -> int:
+        # `function f(\n  a: string,\n): Promise<{ ok: boolean }> {`: the body is the first block after
+        # the parameter list that is not part of the return type (inside <...>, or followed by
+        # another block, `|`, `&`, `[` or `>`). Prettier splits long signatures in most TS code.
+        pclose = match_close(code, paren, "(", ")")
+        i, angle, n = pclose + 1, 0, len(code)
+        while i < n:
+            ch = code[i]
+            if ch == "=" and code[i + 1:i + 2] == ">":
+                i += 2
+                continue
+            if ch == "<":
+                angle += 1
+            elif ch == ">":
+                angle = max(0, angle - 1)
+            elif ch == ";" and angle == 0:                 # overload signature or declaration
+                return i
+            elif ch == "{":
+                end = match_close(code, i)
+                nxt = re.compile(r"\S").search(code, end + 1)
+                if angle > 0 or (":" in code[pclose:i] and nxt and code[nxt.start()] in "{|&[>"):
+                    i = end + 1
+                    continue
+                return end
+            i += 1
+        return n - 1
+
+    for i, pat in enumerate(FUNC_PATTERNS):
         for m in pat.finditer(code):
-            spans.append((m.start(), body_end(m.end()), m.group(1), "function"))
+            if i == 0 or code[m.end() - 1] == "(":       # `function f(` / `const f = function (`
+                spans.append((m.start(), decl_end(m.end() - 1), m.group(1), "function"))
+            else:
+                spans.append((m.start(), body_end(m.end()), m.group(1), "function"))
     for m in CLASS_RE.finditer(code):
         cend = match_close(code, m.end() - 1)
         spans.append((m.start(), cend, m.group(1), "class"))
@@ -158,12 +221,19 @@ def scan_js(path: str, text: str) -> ScanResult:
         seen.add((qual, start))
         src = text[start:end + 1]
         body_code = code[start:end + 1]
-        calls = sorted({c for c in re.findall(r"([A-Za-z_$][\w$]*)\s*\(", body_code) if c not in KEYWORDS})
+        plain, own, other = set(), set(), set()
+        for m in CALL_RE.finditer(body_code):
+            c = m.group(3)
+            if c in KEYWORDS:
+                continue
+            (own if m.group(1) else other if m.group(2) else plain).add(c)
+        calls = sorted(plain | own | other)
         refs = sorted({c for c in re.findall(r"[A-Za-z_$][\w$]*", body_code)})
         strings = [s[1] for s in STR_RE.findall(nocom[start:end + 1])][:200]
         res.symbols.append(Symbol(file=path, qualname=qual, kind=kind, start=_line(text, start),
                                   end=_line(text, end), norm_hash=sha(normalize(nocom[start:end + 1]), 16),
                                   lang="js", calls=calls, refs=refs, strings=strings,
+                                  plain_calls=sorted(plain), self_calls=sorted(own), attr_calls=sorted(other),
                                   is_test=is_test, source=src))
     if is_test:
         return res
@@ -213,7 +283,7 @@ def scan_js(path: str, text: str) -> ScanResult:
         else:
             nl = re.compile(r";|\n").search(code, rest)
             cend = nl.start() if nl else len(code) - 1
-        conseq_code, conseq = code[rest:cend + 1], nocom[rest:cend + 1]
+        conseq_code, conseq = _top_level(code, nocom, rest, cend)
         snippet = text[m.start():cend + 1]
         if REJECT_RE.search(conseq_code):
             outcome = " ".join(conseq.strip("{} \n").split())[:120]

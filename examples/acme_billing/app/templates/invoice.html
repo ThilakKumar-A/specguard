@@ -1,0 +1,8 @@
+  <h1>Invoice #$id</h1>
+  <dl>
+    <dt>Customer</dt><dd>$customer</dd>
+    <dt>Plan</dt><dd>$plan, $seats seats</dd>
+    <dt>Status</dt><dd class="status">$status</dd>
+  </dl>
+  <p class="total">Total: $total</p>
+  <form method="post" action="/invoices/$id/refund"><button type="submit">Refund</button></form>

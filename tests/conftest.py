@@ -64,7 +64,7 @@ class Repo:
 
 def make_repo(path, files=None, demo=False):
     if demo:
-        shutil.copytree(DEMO, path, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+        shutil.copytree(DEMO, path, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache", ".specguard"))
     r = Repo(path)
     for k, v in (files or {}).items():
         r.write(k, v)

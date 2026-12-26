@@ -1,0 +1,201 @@
+project,commit,subject,verdict,at_risk,init_s,check_s,block_label,block_reason
+CTFd,177ba66725,Bump CTFd.js to 0.0.21 to fix tab limit issue (#3193),pass,0,5.41,8.08,,
+CTFd,3d2add7268,Update events and window controller in admin theme to fix issues with SSE tab limits (#3185),pass,0,5.65,7.29,,
+CTFd,7915d05a7d,Add bracket_name to users and teams API responses (#3179),review,0,5.43,4.25,,
+CTFd,0cead44aa6,"Show alerts on 403, 500, and network failures in the admin CTFd.fetch (#3176)",pass,0,5.04,8.07,,
+CTFd,3fdae5fe59,support many modules per challenge (#3166),fail,72,4.55,7.32,real,Challenge-to-module link became many-to-many
+CTFd,ede3a05088,Bump vite version (#3173),pass,0,4.7,11.19,,
+CTFd,2a917e925f,Prevent stored XSS via theme_color in setup (#3153),fail,0,4.76,3.96,real,Security fix: theme colour now validated (stored XSS)
+CTFd,a7b04edaa3,Use a separate redis db for flaky tests (#3164),pass,0,4.84,4.12,,
+CTFd,b88e0bf7f4,Make ratelimits optional in config.ini (#3161),pass,0,4.19,4.11,,
+CTFd,f9fa28b2f1,Bump Flask to 2.2.5 (#3160),review,13,3.48,7.22,,
+CTFd,485d59e7bf,Make ratelimits configurable (#3090),review,13,4.51,5.42,,
+CTFd,f7061f3416,fix max_attempts to not accept nulls or negative values (#3132),review,0,4.27,5.0,,
+CTFd,a6a81ddd92,Show ratings UI if the challenge is solved (#3148),review,1,3.78,4.41,,
+CTFd,eccab90318,Use the lock cache key strategy for unlocks (#3146),review,14,3.52,3.22,,
+CTFd,691fd85825,fixes for solution styling (#3145),pass,0,3.95,3.9,,
+CTFd,71de7a679e,Fix Mailgun base URL configuration lookup (#3140),pass,0,2.95,3.72,,
+CTFd,edff6371ff,Challenge visibility solutions unlocks (#3144),review,7,4.31,3.98,,
+CTFd,b5ccf89f87,add subject field in emails (#3143),review,14,4.18,4.87,,
+CTFd,66d49ae1c4,add ctfcli integration (#3110),fail,2,3.43,4.78,real,New endpoints allowed before setup
+CTFd,a751d1773d,Do not error when adding an existing team or user to an audience (#3129),review,2,3.72,3.07,,
+CTFd,d21c9cd3bb,Mark 3.8.9 (#3134),pass,0,4.0,3.95,,
+CTFd,28dee71cd2,add user agent tracking (#3126),fail,66,3.04,4.96,real,Tracking now keyed by IP and user agent
+CTFd,6b01b531e8,Fix invalid locale tags in core theme date formatting (#3114) (#3121),pass,0,3.42,5.23,,
+CTFd,8d32061f15,Mark 3.8.8 (#3118),pass,0,3.56,3.14,,
+CTFd,ea0ae40cb0,Use user.email for reset_password (#3117),review,1,3.4,3.82,,
+actual,44ac1e6ad3,chore: make the desktop rules list and rule row strict (#10137),pass,0,17.36,14.91,,
+actual,ad32f515fb,chore: make DisplayId and the server error screen strict (#10123),pass,0,15.08,13.44,,
+actual,95dc33f505,"chore: make the loot-core mock sync server and db, aql and split transaction tests strict (#10127)",pass,0,15.66,14.47,,
+actual,b8d9b2c72b,[AI] Migrate sync-server app-account.js to TypeScript (#10126),review,3,15.17,15.02,,
+actual,a7c8f9c321,Enable strict typing for report chart labels (#10128),pass,0,13.92,11.61,,
+actual,ed218c9d00,Release the mobile calculator from experimental (#10108),fail,4,11.49,15.97,real,Mobile calculator no longer behind a flag; input handling removed
+actual,8799330ae5,[AI] Migrate sync-server app-admin.test.js to TypeScript (#10119),pass,0,12.47,11.68,,
+actual,b115351ba8,"chore: make the loot-core client connection, Node fs and Electron async storage strict (#10093)",fail,7,11.31,12.85,noise,Refactor for strict typing (err?.code -> getErrorCode(err))
+actual,0f130b9ac5,chore: make the loot-core CSV export strict (#10096),pass,0,12.44,10.82,,
+actual,fe93c037c3,Migrate password.js to password.ts (#10105),fail,16,9.24,9.47,noise,JS to TS migration; a value moved into a variable
+actual,b46933f284,🤖 test: handle zero-amount transactions in table assertions (#10092),pass,0,9.9,9.41,,
+actual,54a718e41f,Fix the New Transaction shortcut on alternate keyboard layouts (#9993),pass,0,10.59,8.77,,
+actual,3738e6e010,chore: make the budget month contexts and tracking totals strict (#10067),review,5,9.95,10.22,,
+actual,63c8425a41,chore: make the loot-core encryption keys and sync reset strict (#10074),review,14,10.33,10.62,,
+actual,0873122cfa,Update Node.js in the Docker images and remove unused tooling (#10083),pass,0,9.85,8.88,,
+actual,aaa51f2909,"Add ""has none of tags"" filter (#10031)",fail,29,9.73,7.33,real,"New ""has none of tags"" operator"
+actual,5e4727c361,Fix stale counts and balances after another tab's backend takes over (#10029),fail,6,7.19,6.83,real,Cache now cleared when a cell loses observers
+actual,b7d7012c3a,Fix cleanup group sink rounding so the full source amount is allocated (#9889),fail,2,7.27,6.56,real,Budget rounding fix changed allocation
+actual,29eb796722,Remove balance history chart from sidebar account hover card (#10020),pass,0,7.26,6.58,,
+actual,b0fae4f943,Fix YNAB4 imports losing income reserved for next month (#10034),review,0,7.26,6.57,,
+actual,bc05869641,fix: let ACTUAL_OPENID_SERVER_HOSTNAME override the saved OpenID server URL (#9656),review,11,7.28,6.6,,
+actual,ba010b8725,fix: allow deleting users before an OpenID owner exists (#9635),review,1,7.25,6.54,,
+actual,3ab3c5709e,Keep the bank sync status pill above the titlebar (#10024),pass,0,7.24,6.43,,
+actual,78e7e6be0e,fix: link only the full web manifest so the PWA keeps its name and shortcuts (#9881),pass,0,7.19,6.38,,
+actual,76e06bdd19,fix: preserve bank IDs on matching imports (#9911),review,12,7.22,6.54,,
+full-stack-fastapi-template,0007f609ec,⬆️ Migrate `@tanstack/react-table` to 9.x (#2509),pass,0,0.66,2.56,,
+full-stack-fastapi-template,754ff56c5a,⬆ Bump the python-packages group across 1 directory with 8 updates (#2497),fail,0,0.81,2.01,real,Dependency bump also dropped timezone=True from created_at columns
+full-stack-fastapi-template,10dd26c613,⬆ Bump the python-packages group with 4 updates (#2466),review,2,0.82,2.15,,
+full-stack-fastapi-template,f8dd304eeb,♻️ Simplify database readiness checks (#2460),pass,0,0.58,2.7,,
+full-stack-fastapi-template,7c11b644a3,✅ Simplify password reset E2E tests (#2453),pass,0,0.76,1.98,,
+full-stack-fastapi-template,00a6aa978e,💄 Refactor email templates and components for improved styling (#2451),pass,0,1.01,3.26,,
+full-stack-fastapi-template,f369a27746,🐛 Fix Sonner toast theme sync (#2450),pass,0,0.91,2.52,,
+full-stack-fastapi-template,981ae061b4,♻️ Replace Mailcatcher with Mailpit for local email testing (#2436),pass,0,0.94,2.3,,
+full-stack-fastapi-template,d95518294e,🐛 Add background to the sticky layout header (#2384),pass,0,0.94,2.0,,
+full-stack-fastapi-template,6dbb2e8256,⬆ Bump the npm-packages group across 1 directory with 33 updates (#2433),pass,0,1.12,2.49,,
+full-stack-fastapi-template,32ab6dd022,♻️ Migrate to `DATABASE_URL` instead of separate variables (#2184),review,1,1.0,2.81,,
+full-stack-fastapi-template,512e496e1f,👷 Add release automation (#2431),review,0,0.58,1.67,,
+full-stack-fastapi-template,af791805ac,♻️ Remove Copier project generation (#2430),pass,0,0.63,2.14,,
+full-stack-fastapi-template,d85803bf64,♻️ Simplify CORS configuration (#2429),pass,0,0.96,2.07,,
+full-stack-fastapi-template,e95e501951,♻️ Use FASTAPI_ENV for development (#2427),review,1,1.01,2.23,,
+full-stack-fastapi-template,1c5dd70308,♻️ Require explicit SECRET_KEY (#2425),pass,0,0.94,1.98,,
+full-stack-fastapi-template,b0ccf1e80e,✨ Add react-email for email templates (#2421),review,2,1.17,1.96,,
+full-stack-fastapi-template,375af70ee2,✅ Fix sign-up test race (#2422),pass,0,1.0,1.94,,
+full-stack-fastapi-template,dd15054da0,♻️ Simplify optional environment configuration (#2417),pass,0,0.88,2.46,,
+full-stack-fastapi-template,2c7e51505e,♻️ Simplify Copier environment configuration (#2416),pass,0,0.84,2.27,,
+full-stack-fastapi-template,a8f1ba0e70,⬆️ Bump `@hey-api/openapi-ts` from 0.73.0 to 0.97.3 and migrate to new client (#2388),fail,2,1.02,7.01,noise,Generated API client replaced (old copy had no generated header)
+full-stack-fastapi-template,e80d92452e,♻️ Serve frontend from FastAPI (#2393),pass,0,0.98,4.25,,
+full-stack-fastapi-template,f900e07cc3,⬆ Bump the npm-packages group across 1 directory with 37 updates (#2333),pass,0,0.97,2.31,,
+full-stack-fastapi-template,9a807a12c5,⬆ Bump emails from 0.6 to 1.1.2 in the python-packages group across 1 directory (#2369),review,2,0.68,2.43,,
+full-stack-fastapi-template,77be72439c,♻️ Refactor models to improve types (#2356),review,0,1.01,2.32,,
+healthchecks,427f639060,Fix hc.lib.emails to replace line breaks and carriage returns in subject,review,12,5.52,4.22,,
+healthchecks,5d40f016fa,"Fix the parsing of email addresses with multiple ""@"" symbols",review,8,5.47,4.98,,
+healthchecks,628e07b551,Update Pushover transport to use the Channel.po property,fail,1,3.57,5.08,noise,Refactor to Channel.po property (same behaviour)
+healthchecks,59360d9ae2,Fix PoConf to handle integrations created before v1.4.0,review,0,4.47,4.94,,
+healthchecks,9dc91a314b,Fix tests,pass,0,4.73,4.83,,
+healthchecks,4257b2ec95,Add ability to edit existing Pushover integrations,fail,6,3.87,6.4,noise,Form class renamed AddPushoverForm -> PushoverForm
+healthchecks,d46613e150,Simplify handle_one_report,fail,2,5.25,4.41,noise,"""Simplify"" refactor of handle_one_report"
+healthchecks,adabf9194e,Split `filter(report_due | report_not_scheduled)` into two queries,fail,3,5.38,4.47,noise,One query split into two (same result)
+healthchecks,346886b231,Add indexes for Profile.next_report_date and Profile.next_nag_date,review,6,5.21,5.98,,
+healthchecks,3f5c6ccaca,Fix a Django warning in test_system_checks,pass,0,3.98,4.19,,
+healthchecks,83a9fc56de,Fix hc.front.views.docs_search to close sqlite3 connection,pass,0,4.53,4.07,,
+healthchecks,86e139f261,Fix fido2-related warnings,pass,0,5.89,5.57,,
+healthchecks,486b7b1911,Add a note about private / shared IP ranges,pass,0,4.13,5.02,,
+healthchecks,08c33eb8e4,"Fix the ""Received via /fail endpoint"" message in the ping details dialog",pass,0,4.08,4.99,,
+healthchecks,95611cb3fe,Convert Notification.id to bigint,review,0,4.98,4.3,,
+healthchecks,878c579c69,Convert Flip.id to bigint,review,0,5.59,5.86,,
+healthchecks,8315f458d4,Bump django-stubs to 6.1.3,review,8,4.67,5.88,,
+healthchecks,f926519fe0,Fix control_socket_disable in gunicorn.conf,pass,0,6.71,5.44,,
+healthchecks,9fc1695a25,Add ability to edit existing Apprise integrations,review,3,3.42,4.55,,
+healthchecks,ac706bacea,Fix test,pass,0,4.54,4.01,,
+healthchecks,7b6f2c5a1b,Update the Telegram bot to use X-Telegram-Bot-Api-Secret-Token,review,1,2.86,4.8,,
+healthchecks,4e7742e9dc,Fix the update_timeout view to handle schedules that will never trigger,fail,2,4.5,6.49,real,Removed an assert; view now handles schedules that never trigger
+healthchecks,ac59dec93c,"Fix the ""List Checks"" API call to handle NUL bytes in query parameters",review,0,5.38,4.84,,
+healthchecks,c51c7125ba,Security: improve the TOTP code replay protection,fail,2,2.68,5.24,real,Security fix: TOTP replay protection changed
+healthchecks,52488698da,Bump package versions,pass,0,3.12,2.93,,
+mealie,03f2981234,chore(l10n): Crowdin locale sync (#9540),pass,0,7.27,8.57,,
+mealie,4058f88d38,fix: parse dialog uses outdated ingredients after the list is replaced (#8940),review,3,7.05,7.87,,
+mealie,381c5cb1ff,chore(l10n): Crowdin locale sync (#9463),pass,0,6.15,8.57,,
+mealie,ddf33e22cd,fix: invalid iCal file (empty line at end of file) (#9125),review,1,8.05,10.84,,
+mealie,40e90111cf,feat: manually edit or clear last made date (#9403),fail,0,9.43,9.73,real,API field timestamp became optional
+mealie,dd6b46f156,"fix: don't create ""I made this"" from meal plan if a manual entry exists (#9402)",pass,0,7.15,9.86,,
+mealie,74639b5be1,chore(l10n): Crowdin locale sync (#9377),pass,0,7.1,8.27,,
+mealie,96a76977f7,fix: keep recipe references when an item update omits them (#9370),review,3,8.22,8.52,,
+mealie,b8c004d953,fix: convert recipe quantities when shopping list items merge units (#9371),review,1,7.22,11.74,,
+mealie,790db13f85,fix: keep a stable order for tied rows across pages (#9368),fail,4,6.47,6.84,real,Pagination now orders by primary key
+mealie,438a074626,fix: ignore outdated responses in the recipe list (#9352),pass,0,6.9,6.95,,
+mealie,aaf528f2ba,"feat: add slice, stalk, sheet, and drop to seeded units (#8991)",pass,0,7.78,9.12,,
+mealie,9d0b950dc3,fix: keep recipe images when importing a migration twice (#9349),pass,0,5.86,5.66,,
+mealie,9af2e90566,fix: apply newly-added aliases to later ingredients in the parser dialog (#9024),pass,0,5.41,4.8,,
+mealie,151ff44cbd,fix: skip TikTok post audio track in video transcription (#9121),pass,0,3.5,4.79,,
+mealie,d6f31f4b3b,feat: use On Hand foods in the Recipe Finder when you select no food or tool (#8952),review,1,4.14,5.05,,
+mealie,4d103f4097,feat: remember sidebar state and support URL overrides (#8886),review,0,3.64,4.36,,
+mealie,b8dcaf5a39,feat: paste images from the clipboard (#9215),review,0,3.79,4.49,,
+mealie,a9b0f7f3c1,feat: remove auto search (#9331),review,2,4.24,4.32,,
+mealie,1e6272efd4,fix(deps): update dependency httpx-curl-cffi to v0.1.6 (#9330),review,1,3.93,4.79,,
+mealie,201d7dc015,feat: migrate favorites page to favorites filter (#9329),pass,0,3.58,5.06,,
+mealie,e3e0541a1f,feat: implement new filtering on recipe finder and on meal plan editor (#9327),review,0,3.67,5.71,,
+mealie,1711fbae8c,feat: redesign recipe explorer filters (#9290),fail,4,3.79,6.79,real,Explorer filters redesigned; defaults changed
+mealie,9a00ce834b,chore(l10n): Crowdin locale sync (#9297),pass,0,4.23,4.7,,
+mealie,993d369996,feat: add deciliter unit to seed data (#8835),pass,0,4.1,5.27,,
+netbox,e5ccb4c98b,Fixes #24065: Handle invalid regexes in event rules (#24077),review,8,27.26,21.69,,
+netbox,bc2344a806,Closes #24070: Upgrade ruff to 0.17.8,review,2,30.74,23.51,,
+netbox,b20ca721c0,Fixes #23636: Recover lost scheduled data source syncs (#24053),review,8,29.92,23.67,,
+netbox,d2f7687580,Fixes #23981: Finish jobs whose user was deleted (#24051),review,2,33.54,20.26,,
+netbox,a8d68f74df,Fixes #23997: Keep jobs when enqueue_once() fails (#24050),review,6,29.03,16.57,,
+netbox,2ddbae91fb,Fixes #24043: Scope related deletions and updates to the current database (#24048),fail,46,15.23,12.81,real,Deletion collector now checks the database is managed
+netbox,886be29537,Closes #23863: Restore RQ test signal handlers,pass,0,14.42,11.99,,
+netbox,021f899d54,Fixes #23991: Keep GraphQL display values independent of the query (#23992),fail,0,14.51,11.83,noise,Logic extracted into a helper (_get_live_peers)
+netbox,598ec8d69f,Fixes #24025: Validate inventory item parent on creation (#24026),fail,0,14.76,12.74,real,Inventory item validation reworked
+netbox,9f974d42e3,Closes #23788: Buffer counter updates in API writes (#23922),review,17,11.11,9.84,,
+netbox,f07a61a079,Fixes #24037: Replace system jobs whose RQ task will never run (#24039),review,6,11.22,8.84,,
+netbox,3cbde692a8,Fixes #24022: Allow GraphQL to return templates with no manufacturer (#24023),pass,0,11.2,9.18,,
+netbox,df61b185a9,Fixes #23896: Validate inventory item template parent (#24021),fail,0,11.08,9.68,real,Template parent validation changed
+netbox,25407964f1,Closes #23959: Restyle the browsable REST API (#23987),review,0,10.96,8.85,,
+netbox,d26f8b47a7,Fixes #23831: Fix inconsistent handling of related objects in the GraphQL API (#23845),fail,0,10.84,10.1,real,Cable termination resolution removed
+netbox,2ee661468f,Fixes #23406: Count only permitted objects in tab badges,pass,0,10.77,8.36,,
+netbox,aa844c7c1b,fix: :bug: #23897: Fix cursor pagination on ASN ranges (#23938),pass,0,10.92,8.75,,
+netbox,d9f0a15387,Fixes #23491: Show channel paths for channelized interfaces (#23923),review,1,10.71,9.13,,
+netbox,2c392c3a79,Fixes #23944: Resolve CSV import column header attribute references with view permissions,review,20,10.71,9.14,,
+netbox,f641977cc2,Fixes #23943: Resolve REST related object attribute references with view permissions,fail,1,10.78,9.78,real,REST lookup permission check changed
+netbox,faf4577a9b,Fixes #23942: Restrict GraphQL filters on related objects to those the user may view,review,0,10.77,9.63,,
+netbox,9ae920e8fe,Fixes #23748: Validate inventory item template component (#23889),review,1,10.58,8.57,,
+netbox,92c5d3daff,Closes #23870: Reuse Redis connections across requests,review,13,10.54,8.36,,
+netbox,c54587be6f,Fixes #23919: Show error when a selected object was deleted (#23936),fail,4,10.65,8.37,noise,Variable renamed selected_objects -> selected_fields
+netbox,9e987ce529,Fixes #23840: Recover pending system jobs,review,6,10.7,8.17,,
+outline,5583d46d23,chore(deps-dev): bump oxlint from 1.97.0 to 1.98.0 (#15187),pass,0,19.91,16.03,,
+outline,cff4c23464,fix: Align email and collection rendering with document presenter (#15218),review,2,17.34,16.09,,
+outline,7443275884,fix: Toggle heading includes the next section when it is already a toggle (#15216),fail,0,16.66,16.24,real,Heading toggle condition fixed
+outline,e72e38c074,"fix: Escape emoji shortcodes, HTML entities and indented block markers in markdown (#15207)",pass,0,16.11,16.95,,
+outline,617e03809b,chore: Align MCP read tools with API methods (#15206),review,1,15.85,12.0,,
+outline,31a7482588,chore: Align the global create scope with content namespaces (#15204),pass,0,13.25,11.43,,
+outline,79fed4c38a,feat: ChatProvider interface (#14110),fail,31,13.05,16.98,noise,Slack code moved into a new provider class
+outline,7d75aba48a,fix: Paste menu does not appear for a URL copied from a document (#15171),review,0,11.99,12.8,,
+outline,3ef5259a4c,fix: Caret and selection invisible when editing math and captions (#15203),pass,0,11.49,9.5,,
+outline,b54a0281e8,fix: Apply session length to realtime connections (#15056),fail,26,9.83,11.59,real,Security: session expiry now applied to realtime tokens
+outline,3998ffaf31,fix: IME composition stops in an empty heading (#15170),review,0,9.75,10.09,,
+outline,b17f03124c,fix: Improve Slack link preview handling (#15172),pass,0,9.75,9.64,,
+outline,4f09d6c2c0,fix: Patch the matched occurrence and keep its marks in inline patches (#15154),fail,2,9.42,10.29,real,Inline patch logic rewritten
+outline,7badfa9254,fix: Collection notification task fails for members of multiple groups (#15166),pass,0,9.54,10.49,,
+outline,e70ac48135,fix: Store the link of a Markdown linked image in attrs.marks (#15161),fail,0,9.62,9.15,real,Markdown title escaping changed
+outline,fb02517cba,Improve collaboration connection handling (#15164),review,0,8.79,6.99,,
+outline,83e532f2c9,fix: Do not open lightbox when clicking a linked image in read-only mode (#15159),pass,0,7.56,6.73,,
+outline,f591a7d332,"fix: Align RTL sidebar titles with their arrow, icon and indent (#15157)",pass,0,7.58,6.74,,
+outline,f13e4e0d8c,fix: Keep link mark when typing over a selected link (#15151),pass,0,7.6,6.76,,
+outline,fcf2b60b46,fix: Paste web task lists as checklists (#15152),pass,0,7.59,6.81,,
+outline,0743c1b4eb,fix: Keep table horizontal scrollbar visible and draggable in edit mode (#15150),pass,0,7.65,6.78,,
+outline,eca66dd1b0,fix: Line number background inside notice code blocks (#15149),pass,0,7.6,6.72,,
+outline,2f11f7f36a,fix: Avoid per-document savepoints and unindexed lookups in imports (#15147),pass,0,7.6,6.72,,
+outline,4a433ad7b8,fix: Collaboration disconnects when two users open the same document (#15144),fail,0,7.57,6.75,real,"Collaboration ownership check now by user, not socket"
+outline,f607eaaab0,fix: Use word-prefix matching for emoji and icon search (#15119),review,1,7.55,6.85,,
+parse-server,ad3ed156a1,fix: Object update with a dot notation key allows update operator injection on MongoDB ([GHSA-q66x-x,fail,33,10.7,12.8,real,Security fix (GHSA): update operator injection
+parse-server,b88a14f2b6,fix: Object write with large or deeply nested data can block the event loop ([GHSA-xhxg-xrq9-866m](h,review,96,9.22,12.17,,
+parse-server,ee1b965729,fix: Login with auth data fails without create permission on the `_User` class (#11023),pass,0,8.63,8.47,,
+parse-server,45ba1b1047,fix: Query with a crafted key bypasses pointer permissions and protected fields ([GHSA-94mf-rrch-cwm,review,36,8.85,12.07,,
+parse-server,ed2798aa8e,fix: Relation query bypasses the `beforeFind` trigger of the owning object's class ([GHSA-wf5f-gj9p-,review,7,10.22,11.81,,
+parse-server,0de7f6a8b9,fix: Include and subquery bypass the object list that a `beforeFind` trigger returns ([GHSA-x3vp-846,review,1,9.49,11.18,,
+parse-server,c7feb95fb7,fix: Role write that is rejected can clear the server cache ([GHSA-3m65-r3cm-m77q](https://github.co,pass,0,9.25,10.22,,
+parse-server,c9daf48b4b,feat: Add option `allowClientRoleCreation` to disallow role creation by clients (#11005),review,53,8.27,8.99,,
+parse-server,3b5ce2d305,fix: Array operation with many values can block the event loop ([GHSA-qpq8-9589-f9p9](https://github,pass,0,6.68,8.55,,
+parse-server,b419cce6bf,fix: LiveQuery request with a long list of keys or watched fields can block the event loop ([GHSA-3w,review,6,7.03,8.46,,
+parse-server,0a61cbfd6f,fix: Query with a long include path can exhaust server memory despite include limits ([GHSA-m8qm-5xh,review,25,6.45,5.83,,
+parse-server,1ff26b34f3,docs: Clarify that the legacy purchase validation endpoint does not restrict product files to buyers,pass,0,7.28,7.11,,
+parse-server,86b7c14d80,fix: Redirected relation query bypasses the `beforeFind` trigger of the target class ([GHSA-chrg-65r,fail,48,7.17,8.42,real,Security fix (GHSA): relation query triggers
+parse-server,a5341c5c4e,fix: Object delete is not rejected for a class that is not in the schema ([GHSA-g567-wqph-3jpg](http,review,1,7.08,8.24,,
+parse-server,c2f69b5789,fix: LiveQuery discloses object data to a subscriber across a pointer permission read-access change ,fail,6,5.87,7.06,real,Security fix (GHSA): LiveQuery pointer permissions
+parse-server,12f10dc954,fix: Object field with a nested operation value can block the event loop ([GHSA-xgxm-q2xm-q6f6](http,fail,0,5.9,6.33,real,Security fix (GHSA): file URL validator removed
+parse-server,dc3c641554,fix: File without an extension can be served as active content when file names are preserved ([GHSA-,review,1,6.16,6.18,,
+parse-server,7be487abf7,fix: LiveQuery subscription with a crafted typed value can block the event loop ([GHSA-fv98-rggw-35q,review,10,5.38,6.78,,
+parse-server,913db94b76,fix: Query with long lists of keys and excluded keys can block the event loop ([GHSA-4wfc-c375-r84h],pass,0,5.05,6.7,,
+parse-server,9843b2827d,fix: LiveQuery discloses data to a client that combines the sessions of two users ([GHSA-hrfm-2v4w-m,review,6,5.88,6.48,,
+parse-server,5a4a96cf1d,fix: Text search discloses protected fields covered by the text index on MongoDB ([GHSA-cv64-vhp5-qh,review,29,5.88,7.27,,
+parse-server,2691fbe7a3,fix: Text search score discloses protected and internal fields on PostgreSQL ([GHSA-c9c4-wv4p-p5c4](,fail,34,5.85,6.42,real,Security fix (GHSA): text search score fields
+parse-server,4e69cfcaa4,fix: Query sort order or increment operation with a dot notation key allows SQL injection on Postgre,fail,20,5.13,7.12,real,Security fix (GHSA): SQL injection via dot notation
+parse-server,e881b24503,fix: Security upgrade mongodb from 7.1.0 to 7.10.0 (#10972),pass,0,4.97,5.65,,
+parse-server,00d44c0cf9,fix: Transactional batch request intermittently fails with internal server error on MongoDB (#10973),review,3,6.32,5.1,,

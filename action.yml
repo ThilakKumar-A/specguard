@@ -1,0 +1,143 @@
+name: SpecGuard
+description: Block pull requests that break approved business rules or screens, and explain what broke in one PR comment.
+author: Thilak Kumar
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  preview-url:
+    description: >
+      URL of this PR's preview build (Vercel, Netlify, Render, ...). When set, the screens in
+      .specguard/spec.json are opened on it. Leave empty to check backend rules only.
+    required: false
+    default: ""
+  preview-headers:
+    description: >
+      Extra request headers for the preview, one "Name: value" per line, e.g. a Vercel protection
+      bypass. Pass them from secrets. They are never printed.
+    required: false
+    default: ""
+  preview-wait:
+    description: Seconds to wait for the preview to come up before checking screens.
+    required: false
+    default: "300"
+  screens:
+    description: "Which screens to check: changed (linked to changed files, default), all, or none."
+    required: false
+    default: ""
+  base:
+    description: "Base branch or ref to compare with. Default: the PR's base branch."
+    required: false
+    default: ""
+  working-directory:
+    description: Folder of the repository to check.
+    required: false
+    default: "."
+  run-tests:
+    description: Run the app's tests that the change can affect (needs the app's dependencies).
+    required: false
+    default: "true"
+  requirements:
+    description: Requirements file of the app to install before running its tests (skipped if missing).
+    required: false
+    default: "requirements.txt"
+  python-version:
+    description: Python version to run SpecGuard with.
+    required: false
+    default: "3.12"
+  install:
+    description: >
+      What to pip install. Default: this action's own copy of SpecGuard (matches the version you
+      reference in `uses:`). Example: "specguard[screens]==0.2.0".
+    required: false
+    default: ""
+  comment:
+    description: Post (or update) the report as a PR comment.
+    required: false
+    default: "true"
+  pr-number:
+    description: "PR to comment on. Default: the PR of this event, or the open PR for this commit."
+    required: false
+    default: ""
+  github-token:
+    description: Token used to post the comment.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  verdict:
+    description: "pass, review or fail"
+    value: ${{ steps.check.outputs.verdict }}
+  report:
+    description: Path of the Markdown report.
+    value: ${{ steps.check.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install SpecGuard
+      shell: bash
+      env:
+        SG_INSTALL: ${{ inputs.install }}
+        SG_PREVIEW_URL: ${{ inputs.preview-url }}
+        SG_SCREENS: ${{ inputs.screens }}
+        SG_REQUIREMENTS: ${{ inputs.requirements }}
+        SG_RUN_TESTS: ${{ inputs.run-tests }}
+      working-directory: ${{ inputs.working-directory }}
+      run: |
+        set -euo pipefail
+        if [ -n "$SG_INSTALL" ]; then
+          python -m pip install --quiet "$SG_INSTALL"
+        else
+          python -m pip install --quiet "${GITHUB_ACTION_PATH}[screens]"
+        fi
+        if [ -n "$SG_PREVIEW_URL" ] && [ "$SG_SCREENS" != "none" ]; then
+          python -m pip install --quiet "playwright>=1.40"
+          python -m playwright install --with-deps chromium
+        fi
+        if [ "$SG_RUN_TESTS" = "true" ] && [ -n "$SG_REQUIREMENTS" ] && [ -f "$SG_REQUIREMENTS" ]; then
+          python -m pip install --quiet -r "$SG_REQUIREMENTS" || echo "::warning::Could not install $SG_REQUIREMENTS; impacted tests may fail"
+        fi
+        specguard --version
+
+    - name: Check approved behaviour
+      id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        SG_BASE: ${{ inputs.base }}
+        SG_PR: ${{ inputs.pr-number }}
+        SG_SCREENS: ${{ inputs.screens }}
+        SG_RUN_TESTS: ${{ inputs.run-tests }}
+        SG_PREVIEW_WAIT: ${{ inputs.preview-wait }}
+        SG_COMMENT: ${{ inputs.comment }}
+        SPECGUARD_PREVIEW_URL: ${{ inputs.preview-url }}
+        SPECGUARD_PREVIEW_HEADERS: ${{ inputs.preview-headers }}
+        SPECGUARD_AUTHOR: ${{ github.event.pull_request.user.login }}
+        SG_EVENT_PR: ${{ github.event.pull_request.number }}
+        SG_EVENT_BASE: ${{ github.base_ref }}
+        SG_SHA: ${{ github.event.deployment.sha || github.event.pull_request.head.sha || github.sha }}
+      run: bash "${GITHUB_ACTION_PATH}/scripts/action_check.sh"
+
+    - name: Upload screenshots of broken screens
+      if: always() && steps.check.outputs.screenshots != ''
+      uses: actions/upload-artifact@v4
+      with:
+        name: specguard-screenshots
+        path: ${{ steps.check.outputs.screenshots }}
+        if-no-files-found: ignore
+
+    - name: Fail when approved behaviour broke
+      if: always() && steps.check.outputs.exit-code != '0'
+      shell: bash
+      env:
+        SG_EXIT: ${{ steps.check.outputs.exit-code }}
+      run: |
+        echo "::error::SpecGuard: approved behaviour is broken (see the PR comment or the job summary)"
+        exit "${SG_EXIT:-1}"

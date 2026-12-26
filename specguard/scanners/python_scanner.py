@@ -33,19 +33,36 @@ def is_test_path(path: str) -> bool:
     return bool(TEST_FILE_RE.search(path))
 
 
-def _strip_docstrings(node: ast.AST) -> ast.AST:
-    node = copy.deepcopy(node)
+def _docstring_owners(node: ast.AST) -> list:
+    out = []
     for n in ast.walk(node):
         body = getattr(n, "body", None)
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)) and body:
             if isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
                     and isinstance(body[0].value.value, str):
-                n.body = body[1:] or [ast.Pass()]
+                out.append((n, body))
+    return out
+
+
+def _strip_docstrings(node: ast.AST) -> ast.AST:
+    node = copy.deepcopy(node)
+    for n, body in _docstring_owners(node):
+        n.body = body[1:] or [ast.Pass()]
     return node
 
 
 def semantic_hash(node: ast.AST) -> str:
-    return sha(ast.dump(_strip_docstrings(node), include_attributes=False), 16)
+    # Same text as ast.dump(_strip_docstrings(node)), without copying the tree: docstrings are
+    # taken out in place for the dump and put back. Copying every function was most of the
+    # scan time on large apps.
+    owners = _docstring_owners(node)
+    try:
+        for n, body in owners:
+            n.body = body[1:] or [ast.Pass()]
+        return sha(ast.dump(node, include_attributes=False), 16)
+    finally:
+        for n, body in owners:
+            n.body = body
 
 
 def _call_name(func: ast.AST) -> str:
@@ -222,11 +239,21 @@ def _walk_body(stmts, visit):
 
 def _function(node, qual: str, ctx: _Ctx, kind: str) -> None:
     calls, refs, strings = set(), set(), []
+    plain, own, other = set(), set(), set()
     for n in ast.walk(node):
         if isinstance(n, ast.Call):
             nm = _call_name(n.func)
             if nm:
                 calls.add(nm)
+                if isinstance(n.func, ast.Name):
+                    plain.add(nm)
+                elif isinstance(n.func, ast.Attribute):
+                    v = n.func.value
+                    if (isinstance(v, ast.Name) and v.id in ("self", "cls")) or \
+                            (isinstance(v, ast.Call) and _call_name(v.func) == "super"):
+                        own.add(nm)
+                    else:
+                        other.add(nm)
         if isinstance(n, ast.Name):
             refs.add(n.id)
         elif isinstance(n, ast.Attribute):
@@ -238,6 +265,7 @@ def _function(node, qual: str, ctx: _Ctx, kind: str) -> None:
     sym = Symbol(file=ctx.path, qualname=qual, kind=kind, start=node.lineno,
                  end=getattr(node, "end_lineno", node.lineno), norm_hash=semantic_hash(node),
                  lang="python", calls=sorted(calls), refs=sorted(refs), strings=strings[:200],
+                 plain_calls=sorted(plain), self_calls=sorted(own), attr_calls=sorted(other),
                  is_test=ctx.is_test, source=ctx.src(node))
     ctx.res.symbols.append(sym)
     if ctx.is_test:
@@ -377,15 +405,137 @@ def _constants(tree: ast.Module, ctx: _Ctx) -> None:
                     ctx.add_rule("constant", f"{t.id} = {_short(v, 120)}", v, t.id, qual, node)
 
 
+# ---- Django URLconfs and DRF routers -----------------------------------------------------------
+DJANGO_URL_FUNCS = {"path", "re_path", "url"}
+
+
+def _imports(tree: ast.Module, path: str) -> dict:
+    """name -> (module file guess, attribute or None). Relative imports resolve from this file."""
+    here = path.rsplit("/", 1)[0] if "/" in path else ""
+    out = {}
+    for node in tree.body:
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                parts = here.split("/") if here else []
+                parts = parts[:len(parts) - (node.level - 1)] if node.level > 1 else parts
+                base = "/".join(p for p in [*parts, *(node.module or "").split(".")] if p)
+            else:
+                base = (node.module or "").replace(".", "/")
+            for a in node.names:
+                name = a.asname or a.name
+                # `from pkg import views` is a module; `from pkg.views import details` is a function
+                out[name] = (f"{base}/{a.name}.py".lstrip("/"), None, f"{base}.py".lstrip("/"), a.name)
+        elif isinstance(node, ast.Import):
+            for a in node.names:
+                out[a.asname or a.name] = (a.name.replace(".", "/") + ".py", None, None, None)
+    return out
+
+
+def _django_handler(expr: ast.AST, imports: dict, path: str) -> str | None:
+    """`views.details`, `views.Detail.as_view()`, `details` -> 'file::qualname' (file may be a guess)."""
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute) and expr.func.attr == "as_view":
+        expr = expr.func.value
+    chain = []
+    while isinstance(expr, ast.Attribute):
+        chain.insert(0, expr.attr)
+        expr = expr.value
+    if not isinstance(expr, ast.Name):
+        return None
+    if not chain:                       # a bare name: imported function or defined here
+        imp = imports.get(expr.id)
+        if imp and imp[2]:
+            return f"{imp[2]}::{imp[3]}"
+        return f"{path}::{expr.id}"
+    imp = imports.get(expr.id)
+    if imp:
+        return f"{imp[0]}::{'.'.join(chain)}"
+    return None
+
+
+def _django_routes(tree: ast.Module, ctx: "_Ctx") -> None:
+    imports = _imports(tree, ctx.path)
+    django = any(isinstance(n, ast.ImportFrom) and (n.module or "").startswith(("django.urls", "django.conf.urls"))
+                 for n in tree.body) or ctx.path.endswith("urls.py")
+    # local includes: path("checks/<uuid:code>/", include(check_urls)) prefixes the check_urls list
+    list_prefix = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and _call_name(n.func) in DJANGO_URL_FUNCS and len(n.args) >= 2 \
+                and isinstance(n.args[0], (ast.Constant, ast.JoinedStr)) and isinstance(n.args[1], ast.Call) \
+                and _call_name(n.args[1].func) == "include" and n.args[1].args \
+                and isinstance(n.args[1].args[0], ast.Name):
+            list_prefix[n.args[1].args[0].id] = _url_text(n.args[0])
+    for stmt in tree.body:
+        targets = []
+        if isinstance(stmt, ast.Assign):
+            targets = [t.id for t in stmt.targets if isinstance(t, ast.Name)]
+        elif isinstance(stmt, (ast.AugAssign, ast.AnnAssign)) and isinstance(stmt.target, ast.Name):
+            targets = [stmt.target.id]
+        prefix = next((list_prefix[t] for t in targets if t in list_prefix), "")
+        anchor = targets[0] if targets else "urlpatterns"
+        for n in ast.walk(stmt):
+            if not isinstance(n, ast.Call):
+                continue
+            name = _call_name(n.func)
+            if django and name in DJANGO_URL_FUNCS and len(n.args) >= 2 \
+                    and isinstance(n.args[0], (ast.Constant, ast.JoinedStr)):
+                if isinstance(n.args[1], ast.Call) and _call_name(n.args[1].func) == "include":
+                    continue
+                if isinstance(n.args[1], (ast.Attribute, ast.Name)) and _call_name(n.args[1]) == "urls":
+                    continue                                   # admin.site.urls
+                handler = _django_handler(n.args[1], imports, ctx.path)
+                rpath = "/" + (prefix + _url_text(n.args[0])).lstrip("^/").rstrip("$")
+                _add_django_route(ctx, rpath, handler, anchor, n)
+            elif name == "register" and isinstance(n.func, ast.Attribute) and len(n.args) >= 2 \
+                    and isinstance(n.args[0], ast.Constant) and isinstance(n.args[0].value, str):
+                handler = _django_handler(n.args[1], imports, ctx.path)   # DRF router.register('x', XViewSet)
+                if handler:
+                    _add_django_route(ctx, "/" + n.args[0].value.strip("^/$") + "/", handler,
+                                      _dotted(n.func.value) or "router", n)
+
+
+def _url_text(node: ast.AST) -> str:
+    if isinstance(node, ast.Constant):
+        return str(node.value)
+    return "".join(v.value if isinstance(v, ast.Constant) else "" for v in node.values)   # f"{prefix}x/"
+
+
+def _add_django_route(ctx, rpath: str, handler: str | None, anchor: str, node) -> None:
+    view = handler.split("::", 1)[1] if handler else "?"
+    ctx.res.routes.append(Route(method="ANY", path=rpath, handler=handler or f"{ctx.path}::{anchor}",
+                                file=ctx.path, line=node.lineno))
+    ctx.add_rule("route", f"Exposes {rpath} -> {view}", f"ANY {rpath} {view}", f"ANY {rpath}", anchor, node)
+
+
+# Python 3.14 (PEP 758) allows `except A, B:` without brackets. Older interpreters cannot parse
+# it, so on a syntax error we add the brackets (same line numbers) and try once more.
+_BARE_EXCEPT_RE = re.compile(r"(?m)^([ \t]*except\*?)[ \t]+(?!\()([^:#\n]*,[^:#\n]*?)[ \t]*:")
+
+
+def _parse(text: str, path: str) -> ast.Module:
+    try:
+        return ast.parse(text, filename=path)
+    except SyntaxError as e:
+        fixed = _BARE_EXCEPT_RE.sub(lambda m: m.group(0) if " as " in m.group(2)
+                                    else f"{m.group(1)} ({m.group(2).strip()}):", text)
+        if fixed == text:
+            raise
+        try:
+            return ast.parse(fixed, filename=path)
+        except SyntaxError:
+            raise e from None
+
+
 def scan_python(path: str, text: str) -> ScanResult:
     ctx = _Ctx(path, text)
     try:
-        tree = ast.parse(text, filename=path)
+        tree = _parse(text, path)
     except (SyntaxError, ValueError) as e:     # ValueError: null bytes
         ctx.res.errors.append((path, f"could not parse: {e}"))
         return ctx.res
     _collect_prefixes(tree, ctx)
     _constants(tree, ctx)
     _visit_defs(tree.body, "", ctx)
+    if not ctx.is_test:
+        _django_routes(tree, ctx)
     # test module-level refs (imports) help link whole test files
     return ctx.res

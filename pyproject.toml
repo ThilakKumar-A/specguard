@@ -4,17 +4,43 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "specguard"
-version = "0.1.0"
-description = "Approved-behaviour regression guard for pull requests"
+dynamic = ["version"]
+description = "Blocks pull requests that break approved business rules and screens"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = []
+authors = [{ name = "Thilak Kumar" }]
+keywords = ["pull-request", "regression", "specification", "github-action", "ci", "playwright", "ui-testing"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.urls]
+Homepage = "https://github.com/ThilakKumar-A/specguard"
+Source = "https://github.com/ThilakKumar-A/specguard"
+Issues = "https://github.com/ThilakKumar-A/specguard/issues"
 
 [project.optional-dependencies]
+screens = ["playwright>=1.40"]
 claude = ["anthropic"]
-dev = ["pytest"]
+dev = ["pytest", "build", "twine"]
 
 [project.scripts]
 specguard = "specguard.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "specguard.version.__version__" }
 
 [tool.setuptools.packages.find]
 include = ["specguard*"]
