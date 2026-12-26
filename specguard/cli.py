@@ -9,6 +9,7 @@ import sys
 from . import gitutil, spec as specmod
 from .config import SPEC_FILE, load_config, write_default_config
 from .graph import build_index
+from .scanners import GENERATED
 from .version import __version__
 
 WORKFLOW = """name: SpecGuard
@@ -59,8 +60,11 @@ def cmd_init(a):
     print(f"Scanned {len({s.file for s in idx.symbols.values()})} files · {len(idx.symbols)} symbols · "
           f"{len(idx.routes)} routes · {len(idx.tests)} tests · {len(feats)} features")
     print(f"Proposed {ch['new']} rules → {SPEC_FILE}")
-    for path, msg in idx.errors[:10]:
+    generated = [p for p, m in idx.errors if m == GENERATED]
+    for path, msg in [e for e in idx.errors if e[1] != GENERATED][:10]:
         print(f"  skipped {path}: {msg}")
+    if generated:
+        print(f"  skipped {len(generated)} bundled, minified or generated JS file(s), e.g. {generated[0]}")
     print("\nNext: `specguard review` (browser) or `specguard approve --feature <name>`; then commit .specguard/")
     print("Tip: protect .specguard/ with CODEOWNERS so only spec owners can approve behaviour.")
 

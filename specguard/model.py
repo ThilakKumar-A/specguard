@@ -22,6 +22,11 @@ class Symbol:
     norm_hash: str                 # hash that ignores whitespace, comments and docstrings
     lang: str
     calls: list = field(default_factory=list)       # bare names called from this symbol
+    # how each call was written, so the call graph links only calls it can resolve:
+    # plain `foo()`, on the own object `self.foo()` / `this.foo()`, or on another object `x.foo()`
+    plain_calls: list = field(default_factory=list)
+    self_calls: list = field(default_factory=list)
+    attr_calls: list = field(default_factory=list)
     refs: list = field(default_factory=list)        # other names referenced (tests use this)
     strings: list = field(default_factory=list)     # string literals (tests: route paths)
     is_test: bool = False

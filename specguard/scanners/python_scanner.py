@@ -33,19 +33,36 @@ def is_test_path(path: str) -> bool:
     return bool(TEST_FILE_RE.search(path))
 
 
-def _strip_docstrings(node: ast.AST) -> ast.AST:
-    node = copy.deepcopy(node)
+def _docstring_owners(node: ast.AST) -> list:
+    out = []
     for n in ast.walk(node):
         body = getattr(n, "body", None)
         if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)) and body:
             if isinstance(body[0], ast.Expr) and isinstance(getattr(body[0], "value", None), ast.Constant) \
                     and isinstance(body[0].value.value, str):
-                n.body = body[1:] or [ast.Pass()]
+                out.append((n, body))
+    return out
+
+
+def _strip_docstrings(node: ast.AST) -> ast.AST:
+    node = copy.deepcopy(node)
+    for n, body in _docstring_owners(node):
+        n.body = body[1:] or [ast.Pass()]
     return node
 
 
 def semantic_hash(node: ast.AST) -> str:
-    return sha(ast.dump(_strip_docstrings(node), include_attributes=False), 16)
+    # Same text as ast.dump(_strip_docstrings(node)), without copying the tree: docstrings are
+    # taken out in place for the dump and put back. Copying every function was most of the
+    # scan time on large apps.
+    owners = _docstring_owners(node)
+    try:
+        for n, body in owners:
+            n.body = body[1:] or [ast.Pass()]
+        return sha(ast.dump(node, include_attributes=False), 16)
+    finally:
+        for n, body in owners:
+            n.body = body
 
 
 def _call_name(func: ast.AST) -> str:
@@ -222,11 +239,21 @@ def _walk_body(stmts, visit):
 
 def _function(node, qual: str, ctx: _Ctx, kind: str) -> None:
     calls, refs, strings = set(), set(), []
+    plain, own, other = set(), set(), set()
     for n in ast.walk(node):
         if isinstance(n, ast.Call):
             nm = _call_name(n.func)
             if nm:
                 calls.add(nm)
+                if isinstance(n.func, ast.Name):
+                    plain.add(nm)
+                elif isinstance(n.func, ast.Attribute):
+                    v = n.func.value
+                    if (isinstance(v, ast.Name) and v.id in ("self", "cls")) or \
+                            (isinstance(v, ast.Call) and _call_name(v.func) == "super"):
+                        own.add(nm)
+                    else:
+                        other.add(nm)
         if isinstance(n, ast.Name):
             refs.add(n.id)
         elif isinstance(n, ast.Attribute):
@@ -238,6 +265,7 @@ def _function(node, qual: str, ctx: _Ctx, kind: str) -> None:
     sym = Symbol(file=ctx.path, qualname=qual, kind=kind, start=node.lineno,
                  end=getattr(node, "end_lineno", node.lineno), norm_hash=semantic_hash(node),
                  lang="python", calls=sorted(calls), refs=sorted(refs), strings=strings[:200],
+                 plain_calls=sorted(plain), self_calls=sorted(own), attr_calls=sorted(other),
                  is_test=ctx.is_test, source=ctx.src(node))
     ctx.res.symbols.append(sym)
     if ctx.is_test:
@@ -377,10 +405,29 @@ def _constants(tree: ast.Module, ctx: _Ctx) -> None:
                     ctx.add_rule("constant", f"{t.id} = {_short(v, 120)}", v, t.id, qual, node)
 
 
+# Python 3.14 (PEP 758) allows `except A, B:` without brackets. Older interpreters cannot parse
+# it, so on a syntax error we add the brackets (same line numbers) and try once more.
+_BARE_EXCEPT_RE = re.compile(r"(?m)^([ \t]*except\*?)[ \t]+(?!\()([^:#\n]*,[^:#\n]*?)[ \t]*:")
+
+
+def _parse(text: str, path: str) -> ast.Module:
+    try:
+        return ast.parse(text, filename=path)
+    except SyntaxError as e:
+        fixed = _BARE_EXCEPT_RE.sub(lambda m: m.group(0) if " as " in m.group(2)
+                                    else f"{m.group(1)} ({m.group(2).strip()}):", text)
+        if fixed == text:
+            raise
+        try:
+            return ast.parse(fixed, filename=path)
+        except SyntaxError:
+            raise e from None
+
+
 def scan_python(path: str, text: str) -> ScanResult:
     ctx = _Ctx(path, text)
     try:
-        tree = ast.parse(text, filename=path)
+        tree = _parse(text, path)
     except (SyntaxError, ValueError) as e:     # ValueError: null bytes
         ctx.res.errors.append((path, f"could not parse: {e}"))
         return ctx.res

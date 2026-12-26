@@ -16,6 +16,8 @@ KEYWORDS = {"if", "for", "while", "switch", "catch", "function", "return", "type
             "await", "async", "else", "do", "try", "constructor", "super", "import", "require"}
 TEST_RE = re.compile(r"(\.(test|spec)\.[cm]?[jt]sx?$)|(^|/)(__tests__|tests?|spec|e2e|cypress)/")
 STR_RE = re.compile(r"""(['"`])((?:\\.|(?!\1)[^\\])*)\1""", re.S)
+# group 1: this./super. call, group 2: other object's method, group 3: name
+CALL_RE = re.compile(r"(?:(\bthis|\bsuper)\s*(?:\?\.|\.)\s*|(\?\.|\.)\s*)?(?<![\w$])([A-Za-z_$][\w$]*)\s*\(")
 IDENT_RE = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 
 
@@ -158,12 +160,19 @@ def scan_js(path: str, text: str) -> ScanResult:
         seen.add((qual, start))
         src = text[start:end + 1]
         body_code = code[start:end + 1]
-        calls = sorted({c for c in re.findall(r"([A-Za-z_$][\w$]*)\s*\(", body_code) if c not in KEYWORDS})
+        plain, own, other = set(), set(), set()
+        for m in CALL_RE.finditer(body_code):
+            c = m.group(3)
+            if c in KEYWORDS:
+                continue
+            (own if m.group(1) else other if m.group(2) else plain).add(c)
+        calls = sorted(plain | own | other)
         refs = sorted({c for c in re.findall(r"[A-Za-z_$][\w$]*", body_code)})
         strings = [s[1] for s in STR_RE.findall(nocom[start:end + 1])][:200]
         res.symbols.append(Symbol(file=path, qualname=qual, kind=kind, start=_line(text, start),
                                   end=_line(text, end), norm_hash=sha(normalize(nocom[start:end + 1]), 16),
                                   lang="js", calls=calls, refs=refs, strings=strings,
+                                  plain_calls=sorted(plain), self_calls=sorted(own), attr_calls=sorted(other),
                                   is_test=is_test, source=src))
     if is_test:
         return res

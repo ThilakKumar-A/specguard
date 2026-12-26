@@ -12,7 +12,7 @@ DEFAULTS = {
     # glob -> feature name overrides, e.g. {"billing": ["app/billing/**", "app/invoice*.py"]}
     "features": {},
     "exclude": ["**/node_modules/**", "**/.venv/**", "**/venv/**", "**/dist/**", "**/build/**",
-                "**/migrations/**", "**/vendor/**", "**/*.min.js", "**/__pycache__/**"],
+                "**/migrations/**", "**/vendor/**", "**/*.min.js", "**/__pycache__/**", ".yarn/**"],
     "max_file_kb": 512,
     # {tests} is replaced by space-separated pytest node ids
     "python_test_command": "python -m pytest -q -p no:cacheprovider {tests}",

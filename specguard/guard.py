@@ -528,6 +528,10 @@ def _check_screens(repo, report, base_spec, head_spec, changes, preview_url, opt
 
 
 # ------------------------------------------------------------------------------- rendering
+MAX_ROWS = 30            # rows per table in the PR comment; the JSON report has everything
+MAX_MD_CHARS = 60000     # GitHub's limit for one comment is 65,536 characters
+
+
 def _md_escape(s) -> str:
     return re.sub(r"([|`])", r"\\\1", str(s or ""))
 
@@ -578,6 +582,8 @@ def to_markdown(rep: dict) -> str:
             lines += [f"- {f['detail']}" for f in items]
             continue
         lines += ["| Rule | Feature | Expected (approved) | Now | Where | Tests |", "|---|---|---|---|---|---|"]
+        hidden = len(items) - MAX_ROWS
+        items = items[:MAX_ROWS]
         for f in items:
             now_ = f.get("observed") or f.get("new_expected") or f.get("detail")
             if cat == "at_risk":
@@ -587,24 +593,32 @@ def to_markdown(rep: dict) -> str:
                 tests = "⚠️ no test covers this"
             lines.append(f"| `{f['rule_id']}` | {f.get('feature')} | {_md_escape(f.get('expected'))} | "
                          f"{_md_escape(now_)} | `{f.get('file')}:{f.get('line')}` | {tests} |")
+        if hidden > 0:
+            lines.append(f"| … | | {hidden} more, see `specguard check --format json` | | | |")
     if verified:
         lines += ["", f"<details><summary>🟢 At risk but covered by passing impacted tests ({len(verified)})</summary>", ""]
         lines += [f"- `{f['rule_id']}` {f.get('feature')}: {_md_escape(f.get('expected'))} — {f['detail']}"
-                  for f in verified]
+                  for f in verified[:MAX_ROWS]]
+        if len(verified) > MAX_ROWS:
+            lines.append(f"- … {len(verified) - MAX_ROWS} more")
         lines += ["", "</details>"]
     lines += screenmod.to_markdown(sc)
     lines += screenmod.changes_markdown(sc.get("changes") or {"added": [], "removed": [], "changed": []})
     if rep["new_behaviors"]:
         lines += ["", f"### 🆕 New behaviour needing spec review ({len(rep['new_behaviors'])})", ""]
-        for n in rep["new_behaviors"]:
+        for n in rep["new_behaviors"][:MAX_ROWS]:
             tag = f" ✅ approved by {n['approved_by']}" if n["approved_in_pr"] else ""
             lines.append(f"- `{n['rule_id']}` **{n['feature']}**: {_md_escape(n['statement'])} "
                          f"(`{n['file']}:{n['line']}`){tag}")
+        if len(rep["new_behaviors"]) > MAX_ROWS:
+            lines.append(f"- … {len(rep['new_behaviors']) - MAX_ROWS} more, see `specguard check --format json`")
     if rep["blind_spots"]:
         lines += ["", f"<details><summary>🕳️ Blind spots: changed code with no approved spec "
                       f"({len(rep['blind_spots'])})</summary>", ""]
         lines += [f"- `{b['file']}:{b['line']}` {b['symbol']} ({b['feature']}, {b['change']})"
-                  for b in rep["blind_spots"]]
+                  for b in rep["blind_spots"][:MAX_ROWS]]
+        if len(rep["blind_spots"]) > MAX_ROWS:
+            lines.append(f"- … {len(rep['blind_spots']) - MAX_ROWS} more")
         lines += ["", "</details>"]
     if rep["cosmetic_files"]:
         lines += ["", f"<sub>Ignored {len(rep['cosmetic_files'])} file(s) with formatting/comment-only changes: "
@@ -613,4 +627,8 @@ def to_markdown(rep: dict) -> str:
         lines += ["", "**How to resolve:** fix the code so it matches the approved rule, or, if the change is "
                       "intended, ask a spec owner to run `specguard approve --rule <id>` and commit "
                       "`.specguard/spec.json` to this PR."]
-    return "\n".join(lines) + "\n"
+    text = "\n".join(lines) + "\n"
+    if len(text) > MAX_MD_CHARS:    # GitHub refuses comments over 65,536 characters
+        cut = text.rfind("\n", 0, MAX_MD_CHARS - 200)
+        text = text[:cut] + "\n\n… report cut to fit a PR comment; run `specguard check --format json` for all of it.\n"
+    return text

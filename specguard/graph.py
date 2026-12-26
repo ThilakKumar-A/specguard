@@ -44,6 +44,27 @@ def _clean(token: str) -> str:
     return token
 
 
+# a plain call whose name fits more functions than this, none in the same file, is left unlinked
+AMBIGUOUS = 3
+# method names that standard libraries, ORMs and HTTP clients use everywhere: `x.get(...)` is far
+# more often a dict, a query or a request than the app's own method of that name
+COMMON_METHODS = {
+    "get", "set", "post", "put", "patch", "delete", "head", "options", "update", "save", "add", "remove",
+    "pop", "push", "append", "extend", "insert", "clear", "copy", "keys", "values", "items", "count",
+    "index", "find", "filter", "exclude", "first", "last", "all", "one", "query", "execute", "commit",
+    "flush", "refresh", "create", "get_or_create", "bulk_create", "exists", "order_by", "values_list",
+    "map", "reduce", "forEach", "some", "every", "includes", "join", "split", "strip", "replace",
+    "format", "lower", "upper", "startswith", "endswith", "startsWith", "endsWith", "slice", "splice",
+    "concat", "sort", "reverse", "trim", "toString", "then", "catch", "finally", "resolve", "reject",
+    "json", "text", "send", "emit", "on", "off", "once", "listen", "close", "open", "read", "write",
+    "run", "call", "apply", "bind", "next", "start", "stop", "init", "load", "dump", "loads", "dumps",
+    "encode", "decode", "parse", "stringify", "render", "validate", "is_valid", "clean", "has",
+    "setdefault", "group", "match", "search", "sub", "test", "exec", "log", "info", "debug", "warn",
+    "warning", "error", "exception", "critical", "assign", "freeze", "entries", "fromEntries", "of",
+    "from", "isArray", "now", "toISOString", "getTime", "flatMap", "flat", "fill", "size", "length",
+}
+
+
 def feature_from_path(path: str) -> str:
     parts = re.sub(r"\.[^./]+$", "", path).split("/")
     for part in reversed(parts):
@@ -92,19 +113,47 @@ class Index:
         self.known_features = set(self.route_feature.values())
         self.callees: dict[str, set] = defaultdict(set)
         self.callers: dict[str, set] = defaultdict(set)
+        kinds = {s.key: s.kind for s in scan.symbols}
         for s in scan.symbols:
             if s.is_test:
                 continue
-            for c in s.calls:
-                for tgt in self.by_name.get(c, []):
-                    if tgt != s.key:
-                        self.callees[s.key].add(tgt)
-                        self.callers[tgt].add(s.key)
+            for tgt in self._resolve_calls(s, kinds):
+                if tgt != s.key:
+                    self.callees[s.key].add(tgt)
+                    self.callers[tgt].add(s.key)
         self.rules = []
         for r in scan.rules:
             r.feature = self.feature_of(r.file, r.symbol)
             self.rules.append(r)
         self.tests = self._link_tests()
+
+    def _resolve_calls(self, s: Symbol, kinds: dict) -> set:
+        """Call targets of ``s`` that the names alone can tell.
+
+        Calls are matched by name, so a method called ``get`` would otherwise link every
+        ``something.get(...)`` in the app (dict lookups, HTTP clients, ORM queries) to it. On real
+        apps that sent hundreds of unrelated rules to "at risk" for a one-line change. So:
+        ``foo()`` links to functions named foo (same file first), ``self.foo()`` to the method of
+        the same class, and ``x.foo()`` only when one symbol in the app has that name and it is
+        not a common library method name.
+        """
+        if not (s.plain_calls or s.self_calls or s.attr_calls):   # symbols from older scanners
+            return {t for c in s.calls for t in self.by_name.get(c, [])}
+        out = set()
+        for c in s.plain_calls:
+            cands = [k for k in self.by_name.get(c, []) if kinds.get(k) != "method"]
+            same = [k for k in cands if k.startswith(s.file + "::")]
+            out.update(same or (cands if len(cands) <= AMBIGUOUS else []))
+        cls = s.qualname.rsplit(".", 1)[0] + "." if "." in s.qualname else None
+        for c in s.self_calls:
+            cands = self.by_name.get(c, [])
+            own = [k for k in cands if cls and k.startswith(f"{s.file}::{cls}")]
+            out.update(own or (cands if len(cands) == 1 else []))
+        for c in s.attr_calls:
+            cands = self.by_name.get(c, [])
+            if len(cands) == 1 and c not in COMMON_METHODS:
+                out.update(cands)
+        return out
 
     # ---- features ---------------------------------------------------------------------------
     def feature_of(self, file: str, qualname: str) -> str:
@@ -159,6 +208,7 @@ class Index:
 
     def _link_tests(self) -> dict:
         tests = {}
+        reach = {}   # symbol -> what it reaches in 4 calls; many tests share the same helpers
         route_res = [(r, r.regex()) for r in self.routes]
         for s in self.symbols.values():
             if not s.is_test:
@@ -180,7 +230,11 @@ class Index:
                     for r, rx in route_res:
                         if rx.match(path) or path.rstrip("/") == r.path.rstrip("/"):
                             direct.add(r.handler)
-            covers = set(self.expand(direct, self.callees, 4))
+            covers = set()
+            for k in direct:
+                if k not in reach:
+                    reach[k] = frozenset(self.expand([k], self.callees, 4))
+                covers |= reach[k]
             tests[tid] = {"file": s.file, "name": s.qualname, "lang": s.lang, "direct": direct, "covers": covers}
         return tests
 
