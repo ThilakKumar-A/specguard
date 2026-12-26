@@ -228,3 +228,9 @@ def test_real_violation_still_blocks_after_the_stale_check(demo):
     demo.replace("app/users/accounts.py", '"pro": 50', '"pro": 500')
     rep = check(demo.path, "main", demo.cfg, author="dev", run=False)
     assert rep["verdict"] == "fail" and not rep["warnings"]
+
+
+def test_if_at_the_end_of_a_file_does_not_crash():
+    # Outline server/mcp/tools/fetch.ts crashed the first version of the branch-only rule change
+    assert scan_file("a.ts", "function f(a) {\n  return a;\n}\nif (x)").errors == []
+    assert scan_file("b.ts", "if (x)") is not None

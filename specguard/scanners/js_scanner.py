@@ -102,6 +102,8 @@ def _top_level(code: str, nocom: str, start: int, end: int) -> tuple[str, str]:
     or assignment deep inside a loop or an inner `if` belongs to that inner rule, so editing it
     does not also change every enclosing rule.
     """
+    if start >= len(code) or end < start:         # `if (x)` at the very end of a file
+        return "", ""
     c_out, n_out, depth = [], [], 0
     outer = code[start] == "{"
     for i in range(start, end + 1):
