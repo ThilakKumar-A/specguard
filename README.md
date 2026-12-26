@@ -96,8 +96,11 @@ The demo ships with 28 approved rules and 3 approved screens. To see a backend r
 
 * Works offline and deterministically. Claude is optional (`pip install anthropic`, then `ant auth login` or set
   `ANTHROPIC_API_KEY`) and is used for plain-language rule wording (`scan --llm`) and root-cause plans (`triage --llm`).
-* 115 scenario tests (`python -m pytest`), plus a seeded-regression benchmark (`python bench/benchmark.py`) and an
+* 130 scenario tests (`python -m pytest`), plus a seeded-regression benchmark (`python bench/benchmark.py`) and an
   end-to-end run of screen checks on 7 pull requests ([docs/E2E_SCREENS.md](docs/E2E_SCREENS.md)).
+* **Replayed on 200 real pull requests from 8 open source apps** (CTFd, NetBox, Healthchecks, Mealie, Outline,
+  Parse Server, Actual, the FastAPI template; [docs/REAL_WORLD.md](docs/REAL_WORLD.md)): 0 crashes, 2 to 10s per check,
+  40 blocks of which 30 were real behaviour changes (security fixes among them) and 10 were refactors.
 * **Tested end to end on real repositories** ([docs/E2E_REPORT.md](docs/E2E_REPORT.md)): on the Flask tutorial app it blocked
   8/8 realistic regressions (the app's own tests: 6/8) with 0/3 harmless PRs blocked. On 39 real commits of a FastAPI
   backend it had 0 crashes, a 0.12s median check, and 5 of 8 blocks were real API contract changes.
@@ -105,7 +108,8 @@ The demo ships with 28 approved rules and 3 approved screens. To see a backend r
 * `specguard backtest` replays past PRs (auto-detected reverts, or `--commit` for incident PRs) against the spec as of their
   base, with a never-reverted control group. On Starlette, httpx and Express, 71% of blocks were real behaviour changes;
   it does *not* predict reverts (15% of reverted vs 22% of ordinary PRs blocked). See [docs/backtest](docs/backtest/README.md).
-* Languages: Python (AST-accurate) and JS/TS (lexer-based). Not yet: Java/Go/C#, SQL/migrations.
+* Languages: Python (AST-accurate; FastAPI, Flask and Django/DRF routes) and JS/TS (lexer-based; Express-style routes).
+  Not yet: Java/Go/C#, SQL/migrations.
 * Screens: text, buttons, links, CSS elements and status on a preview build. Not yet: clicking through flows, pixel comparison.
 * CI: a GitHub Action (`uses: ThilakKumar-A/specguard@main`, written by `init`) that posts one PR comment and updates it on
   every push. Not yet: a hosted GitHub App or
